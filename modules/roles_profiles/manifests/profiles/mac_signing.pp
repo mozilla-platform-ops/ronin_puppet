@@ -139,11 +139,13 @@ class roles_profiles::profiles::mac_signing {
         default      => 'macos-signer-latest',
       }
 
+      fail("Test run failed successfully. :)")
+
       class { 'puppet::periodic':
         telegraf_user     => lookup('telegraf.user'),
         telegraf_password => lookup('telegraf.password'),
         puppet_repo       => 'https://github.com/mozilla-platform-ops/ronin_puppet.git',
-        puppet_branch     => $puppet_branch,
+        puppet_branch     => 'hneiva/local',
         meta_data         => {
           workerType    => $worker_type,
           workerGroup   => $worker_group,
