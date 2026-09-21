@@ -22,6 +22,11 @@ class linux_generic_worker (
   Pattern[/^v\d+\.\d+\.\d+$/] $start_worker_version,
   Variant[String, Hash[String, String]] $start_worker_sha256,
   Enum['s3', 'github'] $taskcluster_binary_source = 's3',
+  # The default retains the existing Linux insecure-worker deployment. A later
+  # canary may opt into multiuser-static, which selects the upstream
+  # generic-worker-multiuser asset but does not itself change startup identity
+  # or task-user assignment.
+  Enum['insecure', 'multiuser-static'] $generic_worker_engine = 'insecure',
   String $taskcluster_host = 'taskcluster',
   String $desktop_start_command = '/usr/local/bin/run-start-worker-wrapper.sh',
   Boolean $desktop_start_in_terminal = true,
@@ -58,6 +63,7 @@ class linux_generic_worker (
     start_worker_version      => $start_worker_version,
     start_worker_sha256       => $start_worker_sha256,
     taskcluster_binary_source => $taskcluster_binary_source,
+    generic_worker_engine     => $generic_worker_engine,
   }
 
   # Remove the retired Bugzilla helper, which contains an embedded API key on
