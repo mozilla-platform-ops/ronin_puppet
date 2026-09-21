@@ -22,11 +22,11 @@ class linux_generic_worker (
   Pattern[/^v\d+\.\d+\.\d+$/] $start_worker_version,
   Variant[String, Hash[String, String]] $start_worker_sha256,
   Enum['s3', 'github'] $taskcluster_binary_source = 's3',
-  # The default retains the existing Linux insecure-worker deployment. A later
+  # The default retains the existing Linux simple-worker deployment. A later
   # canary may opt into multiuser-static, which selects the upstream
   # generic-worker-multiuser asset but does not itself change startup identity
   # or task-user assignment.
-  Enum['insecure', 'multiuser-static'] $generic_worker_engine = 'insecure',
+  Enum['simple', 'multiuser-static'] $generic_worker_engine = 'simple',
   String $taskcluster_host = 'taskcluster',
   String $desktop_start_command = '/usr/local/bin/run-start-worker-wrapper.sh',
   Boolean $desktop_start_in_terminal = true,
@@ -283,6 +283,17 @@ class linux_generic_worker (
     refreshonly => true,
   }
 
+  # This non-secret marker records the engine selected for this host. It makes
+  # the rendered mode independently observable to diagnostics and integration
+  # tests without exposing worker credentials.
+  file { '/etc/taskcluster-worker-engine':
+    ensure  => file,
+    content => "${generic_worker_engine}\n",
+    owner   => root,
+    group   => root,
+    mode    => '0644',
+  }
+
   if $generic_worker_engine == 'multiuser-static' {
     # The root service runs the Generic Worker controller. The
     # Generic Worker multiuser binary waits for GDM to provide an interactive
@@ -315,8 +326,15 @@ class linux_generic_worker (
       notify  => Exec['reload linux generic worker systemd'],
     }
 
+    # Kitchen has neither a GDM session nor usable worker credentials. Retain
+    # its structural test coverage without starting the controller there.
+    $generic_worker_service_ensure = $facts['running_in_test_kitchen'] ? {
+      true    => stopped,
+      default => running,
+    }
+
     service { 'generic-worker.service':
-      ensure   => running,
+      ensure   => $generic_worker_service_ensure,
       enable   => true,
       provider => systemd,
       require  => [
