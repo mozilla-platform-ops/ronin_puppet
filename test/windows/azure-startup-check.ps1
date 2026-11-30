@@ -4,7 +4,7 @@ $path = Join-Path $PSScriptRoot '../../modules/win_scheduled_tasks/files/azure-m
 $tokens = $null; $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors | Out-String) }
-foreach ($name in @('Test-NvidiaDriverReady', 'Assert-AzureGpuReady', 'Install-AzureGpuDriver', 'Test-VolumeExists', 'Initialize-AzureWorker')) {
+foreach ($name in @('Test-NvidiaDriverReady', 'Assert-AzureGpuReady', 'Install-AzureGpuDriver', 'Test-VolumeExists', 'Initialize-AzureWorker', 'Write-BootTimeline')) {
     $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
     . ([scriptblock]::Create($fn.Extent.Text))
 }
@@ -82,4 +82,22 @@ foreach ($t in @(@{ Drive = 'C:'; HasD = $true; Page = 'C:'; Hg = $false }, @{ D
     $expected += 'gpu', 'set:inmutable=true'
     if (Compare-Object $expected $script:calls) { throw "Bad first boot steps for $($t.Drive): $($script:calls -join ' | ')" }
 }
+
+# The boot timeline reads early times from the event log and logs one line.
+$t0 = [datetime]'2026-11-30T19:06:50Z'
+function Get-WinEvent {
+    param($FilterHashtable, $ErrorAction)
+    if ($FilterHashtable.Id -eq 12) { @([pscustomobject]@{ TimeCreated = $t0.AddMinutes(3) }, [pscustomobject]@{ TimeCreated = $t0 }) }
+    else { @([pscustomobject]@{ TimeCreated = $t0.AddSeconds(32); Message = 'The nxlog service entered the running state.' }) }
+}
+function Write-Log { param($message, $severity) $script:logged = $message }
+Write-BootTimeline -Compute ([pscustomobject]@{ name = 'vm-test'; vmSize = 'Standard_F8alds_v7' }) -WorkerPoolId 'gecko-t/win11-64-25h2' `
+    -FirstBoot $true -ScriptStart $t0.AddSeconds(70) -SetupDone $t0.AddSeconds(82) -WorkerStart $t0.AddSeconds(84)
+foreach ($want in @('boot-timeline vm=vm-test ', 'first_boot=true', 'boots=2', 'first_os_start=2026-11-30T19:06:50Z',
+        'os_start=2026-11-30T19:09:50Z', 'nxlog_start=2026-11-30T19:07:22Z', 'setup_s=12', 'script_to_worker_s=14', 'first_os_to_worker_s=84')) {
+    if (-not $script:logged.Contains($want)) { throw "Boot timeline is missing '$want': $script:logged" }
+}
+Write-BootTimeline -Compute ([pscustomobject]@{ name = 'vm-test'; vmSize = 'x' }) -WorkerPoolId 'p' -FirstBoot $false `
+    -ScriptStart $t0 -SetupDone $null -WorkerStart $t0.AddSeconds(2)
+if (-not $script:logged.Contains('setup_done=none')) { throw "Bad later-boot timeline: $script:logged" }
 'Azure startup checks passed'

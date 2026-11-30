@@ -273,6 +273,46 @@ function Initialize-AzureWorker {
   return $rebootRequired
 }
 
+# Log one line with the boot timeline. NXLog starts after Windows, and Papertrail
+# shows the time it gets each event, so read the early times from the event log.
+function Write-BootTimeline {
+  param (
+    [object] $Compute,
+    [string] $WorkerPoolId,
+    [bool] $FirstBoot,
+    [datetime] $ScriptStart,
+    [Nullable[datetime]] $SetupDone,
+    [datetime] $WorkerStart
+  )
+  $since = $ScriptStart.AddHours(-2)
+  $osStarts = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-General'; Id = 12; StartTime = $since } -ErrorAction SilentlyContinue |
+      Sort-Object TimeCreated)
+  $nxlog = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Id = 7036; StartTime = $since } -ErrorAction SilentlyContinue |
+    Where-Object { $_.Message -match '^The nxlog service entered the running state' } | Sort-Object TimeCreated | Select-Object -First 1
+  $fmt = { param($t) if ($t) { $t.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { 'none' } }
+  $sec = { param($a, $b) if ($a -and $b) { [int]($b - $a).TotalSeconds } else { 'none' } }
+  $firstOs = if ($osStarts) { $osStarts[0].TimeCreated } else { $null }
+  $thisOs = if ($osStarts) { $osStarts[-1].TimeCreated } else { $null }
+  $fields = [ordered]@{
+    vm                     = $Compute.name
+    pool                   = $WorkerPoolId
+    size                   = $Compute.vmSize
+    first_boot             = $FirstBoot.ToString().ToLower()
+    boots                  = $osStarts.Count
+    first_os_start         = & $fmt $firstOs
+    os_start               = & $fmt $thisOs
+    nxlog_start            = & $fmt $nxlog.TimeCreated
+    script_start           = & $fmt $ScriptStart
+    setup_done             = & $fmt $SetupDone
+    worker_start           = & $fmt $WorkerStart
+    os_to_script_s         = & $sec $thisOs $ScriptStart
+    setup_s                = & $sec $ScriptStart $SetupDone
+    script_to_worker_s     = & $sec $ScriptStart $WorkerStart
+    first_os_to_worker_s   = & $sec $firstOs $WorkerStart
+  }
+  Write-Log -message ('boot-timeline ' + (($fields.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ' '))
+}
+
 function Start-WorkerRunner {
   ## A work around for https://bugzilla.mozilla.org/show_bug.cgi?id=1913293#c19
   $filePath = 'C:\generic-worker\ed25519-private.key'
@@ -317,7 +357,8 @@ if ((Get-AzureTag -Compute $compute -Name 'managed-by') -ne 'taskcluster') {
 $worker_pool_id = Get-AzureTag -Compute $compute -Name 'worker-pool-id'
 if ([string]::IsNullOrWhiteSpace($worker_pool_id)) { throw 'Azure worker-pool-id tag is missing.' }
 
-Write-Log -message ('Azure worker startup begin - {0:o}' -f (Get-Date).ToUniversalTime()) -severity 'DEBUG'
+$script_start = Get-Date
+Write-Log -message ('Azure worker startup begin - {0:o}' -f $script_start.ToUniversalTime()) -severity 'DEBUG'
 Set-AzVMName -Name $compute.name
 $task_drive = if ([string]::IsNullOrEmpty($ronin.task_drive)) { 'D:' } else { $ronin.task_drive }
 # Workers that use C: for tasks do not need D:.
@@ -326,7 +367,9 @@ if ($ronin.work_volume -ne 1 -and $task_drive -ne 'C:') {
 }
 Clear-OldLog
 
-if ($ronin.inmutable -ne 'true') {
+$first_boot = $ronin.inmutable -ne 'true'
+$setup_done = $null
+if ($first_boot) {
   try {
     $reboot = Initialize-AzureWorker -WorkerPoolId $worker_pool_id -TaskDrive $task_drive
   }
@@ -341,7 +384,8 @@ if ($ronin.inmutable -ne 'true') {
     & shutdown.exe /r /t 10 /f /c 'Activate NVIDIA driver before accepting tasks'
     exit
   }
-  Write-Log -message ('First boot setup complete - {0:o}' -f (Get-Date).ToUniversalTime()) -severity 'DEBUG'
+  $setup_done = Get-Date
+  Write-Log -message ('First boot setup complete - {0:o}' -f $setup_done.ToUniversalTime()) -severity 'DEBUG'
 }
 
 Set-LegacyYDriveMapping -WorkerPoolId $worker_pool_id -TaskDrive $task_drive
@@ -358,4 +402,12 @@ if ($ronin.work_volume -eq 1) {
   }
 }
 Start-WorkerRunner
-Write-Log -message ('Azure worker startup end - {0:o}' -f (Get-Date).ToUniversalTime()) -severity 'DEBUG'
+$worker_start = Get-Date
+Write-Log -message ('Azure worker startup end - {0:o}' -f $worker_start.ToUniversalTime()) -severity 'DEBUG'
+try {
+  Write-BootTimeline -Compute $compute -WorkerPoolId $worker_pool_id -FirstBoot $first_boot `
+    -ScriptStart $script_start -SetupDone $setup_done -WorkerStart $worker_start
+}
+catch {
+  Write-Log -message "boot-timeline failed: $_" -severity 'WARN'
+}
