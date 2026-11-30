@@ -35,6 +35,10 @@ Describe 'Files' -Tag IntegrationTests {
             It 'has <_>' -ForEach @('xperf_kernel_start.ps1', 'xperf_kernel_stop.ps1', 'xperf_register_tasks.ps1') {
                 Test-Path "$Ronin\$_" | Should-BeTrue
             }
+            # Talos uses this path (testing/talos/talos.json). WPTx64 installs it.
+            It 'has xperf where Talos looks for it' {
+                Test-Path 'C:\Program Files (x86)\Windows Kits\10\Windows Performance Toolkit\xperf.exe' | Should-BeTrue
+            }
         }
         It 'has the NXLog configuration and certificate bundle' {
             Test-Path 'C:\Program Files (x86)\nxlog\conf\nxlog.conf' | Should-BeTrue
