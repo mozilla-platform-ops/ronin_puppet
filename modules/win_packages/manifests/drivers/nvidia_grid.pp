@@ -33,6 +33,13 @@ class win_packages::drivers::nvidia_grid (
     require                    => Archive[$driver_name],
   }
 
+  # Azure images are built without a GPU. The startup script installs the
+  # driver on the first boot of a GPU worker.
+  registry_value { 'HKLM\SOFTWARE\Mozilla\ronin_puppet\gpu_driver_installer':
+    type => string,
+    data => $driver_exe,
+  }
+
   if $facts['custom_win_gpu'] == 'yes' {
     package { $display_name :
       ensure          => 'present',

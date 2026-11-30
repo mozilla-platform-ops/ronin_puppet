@@ -12,6 +12,13 @@ class win_nxlog::configuration {
     content => epp("win_nxlog/${conf_file}.epp"),
   }
 
+  # Azure workers switch to this file on first boot.
+  if $win_nxlog::worker_conf_file {
+    file { "${win_nxlog::nxlog_dir}\\conf\\nxlog-worker.conf":
+      content => epp("win_nxlog/${win_nxlog::worker_conf_file}.epp"),
+    }
+  }
+
   file { "${win_nxlog::nxlog_dir}\\cert\\papertrail-bundle.pem":
     source => 'puppet:///modules/win_nxlog/papertrail-bundle.pem',
   }

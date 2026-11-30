@@ -22,24 +22,34 @@ class roles_profiles::profiles::logging (
       $log_aggregator  = lookup('windows.external.papertrail')
 
       if ($facts['custom_win_location'] == 'datacenter') or ($facts['custom_win_location'] == 'azure') {
+        $worker_log_level = lookup('win-worker.log.level')
         if ($facts['custom_win_bootstrap_stage'] != 'complete') {
           $log_level = 'verbose'
         } else {
-          $log_level = lookup('win-worker.log.level')
+          $log_level = $worker_log_level
         }
-        if ($log_level != 'debug') and ($log_level != 'restricted') and ($log_level != 'verbose') {
-          fail("Log level ${log_level} is not supported")
+        if !($worker_log_level in ['debug', 'restricted', 'verbose']) {
+          fail("Log level ${worker_log_level} is not supported")
         }
         $conf_file  = "${facts['custom_win_location']}_${log_level}_nxlog.conf"
+        # Azure workers do not run Puppet after the image build. Stage the
+        # worker config so the startup script can switch to it.
+        if ($facts['custom_win_location'] == 'azure') and ($log_level != $worker_log_level) {
+          $worker_conf_file = "azure_${worker_log_level}_nxlog.conf"
+        } else {
+          $worker_conf_file = undef
+        }
       } else {
         $conf_file = 'non_datacenter_nxlog.conf'
+        $worker_conf_file = undef
       }
       class { 'win_nxlog':
-        nxlog_dir      => "${facts['custom_win_programfilesx86']}\\nxlog",
-        location       => $facts['custom_win_location'],
-        node_name      => $facts['networking']['fqdn'],
-        log_aggregator => $log_aggregator,
-        conf_file      => $conf_file,
+        nxlog_dir        => "${facts['custom_win_programfilesx86']}\\nxlog",
+        location         => $facts['custom_win_location'],
+        node_name        => $facts['networking']['fqdn'],
+        log_aggregator   => $log_aggregator,
+        conf_file        => $conf_file,
+        worker_conf_file => $worker_conf_file,
       }
       # Bug List
       # https://bugzilla.mozilla.org/show_bug.cgi?id=1520947

@@ -4,41 +4,73 @@ $path = Join-Path $PSScriptRoot '../../modules/win_scheduled_tasks/files/azure-m
 $tokens = $null; $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors | Out-String) }
-foreach ($name in @('Complete-AzurePuppetRun', 'Assert-AzureGpuReady')) {
+foreach ($name in @('Test-NvidiaDriverReady', 'Assert-AzureGpuReady', 'Install-AzureGpuDriver', 'Test-VolumeExists', 'Initialize-AzureWorker')) {
     $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name }, $true)
     . ([scriptblock]::Create($fn.Extent.Text))
 }
 function Write-Log { param($message, $severity) }
-function Set-ItemProperty { param($Path, $Name, $Value, $ErrorAction) $script:registry[$Name] = $Value }
-function Remove-Item { param($LiteralPath, $ErrorAction) }
-function Move-Item { param($LiteralPath, $Destination, [switch]$Force, $ErrorAction) $script:forwarded = $true }
-function shutdown.exe { $script:reboot = $true }
 function Get-CimInstance { param($ClassName, $ErrorAction) return $script:controllers }
-foreach ($code in @(0, 2, 1, 4, 6)) {
-    foreach ($pool in @('win11-64-25h2-alpha', 'win11-64-25h2-gpu-alpha')) {
-        $script:registry = @{}; $script:forwarded = $false; $script:reboot = $false
-        $blocked = $false
-        try { Complete-AzurePuppetRun $code $pool 'registry' 'log' 'fail' 'lock' } catch { $blocked = $true }
-        $success = $code -in @(0, 2)
-        $gpu = $pool -like '*gpu*'
-        if ($registry.last_run_exit -ne $code -or $registry.ContainsKey('inmutable') -ne $success -or
-            $forwarded -ne (-not $success) -or $blocked -ne ((-not $success) -or $gpu) -or
-            $reboot -ne ((-not $success) -or $gpu)) { throw "Bad result handling: $code / $pool" }
-    }
-}
-$script:controllers = @()
-Assert-AzureGpuReady 'win11-64-25h2-alpha'
-foreach ($case in @('missing', 'basic', 'broken', 'healthy')) {
-    $script:controllers = @()
-    if ($case -ne 'missing') {
-        $script:controllers = @([pscustomobject]@{
+function Get-ItemProperty { param($Path, $ErrorAction) return $script:uninstall }
+function Test-Path { param($LiteralPath, $PathType) return $true }
+function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:installs++; [pscustomobject]@{ ExitCode = $script:exitCode } }
+
+function New-Controller([string] $case) {
+    if ($case -eq 'missing') { return @() }
+    @([pscustomobject]@{
             Name = $case; PNPDeviceID = 'PCI\VEN_10DE&DEV_1234'; DriverVersion = 'test'
             ConfigManagerErrorCode = $(if ($case -eq 'broken') { 43 } else { 0 })
             InstalledDisplayDrivers = $(if ($case -eq 'basic') { 'BasicDisplay.sys' } else { 'nvgridumx.dll' })
         })
-    }
+}
+
+# Startup is blocked unless a GPU worker has an active NVIDIA driver.
+$script:controllers = @()
+Assert-AzureGpuReady 'win11-64-25h2-alpha'
+foreach ($case in @('missing', 'basic', 'broken', 'healthy')) {
+    $script:controllers = New-Controller $case
     $blocked = $false
     try { Assert-AzureGpuReady 'win11-64-25h2-gpu-alpha' } catch { $blocked = $true }
     if ($blocked -ne ($case -ne 'healthy')) { throw "Bad GPU readiness decision: $case" }
+}
+
+# The driver installs only on a GPU worker without it, and asks for one reboot.
+foreach ($t in @(
+        @{ Pool = 'win11-64-25h2'; Case = 'basic'; Installed = $false; Exit = 0; Reboot = $false; Installs = 0; Throws = $false }
+        @{ Pool = 'win11-64-25h2-gpu'; Case = 'healthy'; Installed = $false; Exit = 0; Reboot = $false; Installs = 0; Throws = $false }
+        @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Installed = $true; Exit = 0; Reboot = $true; Installs = 0; Throws = $false }
+        @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Installed = $false; Exit = 0; Reboot = $true; Installs = 1; Throws = $false }
+        @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Installed = $false; Exit = 3010; Reboot = $true; Installs = 1; Throws = $false }
+        @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Installed = $false; Exit = 1; Reboot = $null; Installs = 1; Throws = $true }
+    )) {
+    $script:controllers = New-Controller $t.Case
+    $script:uninstall = if ($t.Installed) { @([pscustomobject]@{ DisplayName = 'NVIDIA Graphics Driver 573.96' }) } else { @() }
+    $script:exitCode = $t.Exit; $script:installs = 0
+    $reboot = $null; $threw = $false
+    try { $reboot = Install-AzureGpuDriver -WorkerPoolId $t.Pool -Installer 'C:\RoninPackages\driver.exe' } catch { $threw = $true }
+    if ($threw -ne $t.Throws -or $script:installs -ne $t.Installs -or (-not $threw -and $reboot -ne $t.Reboot)) {
+        throw "Bad GPU install decision: $($t | ConvertTo-Json -Compress)"
+    }
+}
+
+# First boot does the per-VM steps, then marks the VM as set up.
+function Install-AzureGpuDriver { param($WorkerPoolId, $Installer) $script:calls += 'gpu'; return $false }
+function Set-ItemProperty { param($Path, $Name, $Value, $Type) $script:calls += "set:${Name}=$($Value -join ',')" }
+function Move-Item { param($LiteralPath, $Destination, [switch]$Force) $script:calls += 'nxlog-conf' }
+function Restart-Service { param($Name) $script:calls += "restart:$Name" }
+function Get-NetConnectionProfile { [pscustomobject]@{ NetworkCategory = 'Public' } }
+function Set-NetConnectionProfile { param([Parameter(ValueFromPipeline)]$InputObject, $NetworkCategory) process { $script:calls += "net:$NetworkCategory" } }
+function Get-Volume { param($DriveLetter, $ErrorAction) if ($script:hasD) { [pscustomobject]@{ DriveLetter = 'D' } } }
+function New-Item { param($ItemType, $Path, [switch]$Force) $script:calls += "mkdir:$Path" }
+function icacls.exe { $global:LASTEXITCODE = 0; $script:calls += "icacls:$($args[0])" }
+function Get-ItemProperty { param($Path, $Name, $ErrorAction) $null }
+function Test-Path { param($LiteralPath, $PathType) $LiteralPath -notlike '*disable_scheduled_tasks.ps1' }
+foreach ($t in @(@{ Drive = 'C:'; HasD = $true; Page = 'C:'; Hg = $false }, @{ Drive = 'D:'; HasD = $true; Page = 'D:'; Hg = $true }, @{ Drive = 'D:'; HasD = $false; Page = $null; Hg = $false })) {
+    $script:calls = @(); $script:hasD = $t.HasD
+    $null = Initialize-AzureWorker -WorkerPoolId 'gecko-t/win11-64-25h2' -TaskDrive $t.Drive -NxlogConf 'C:\nxlog\conf\nxlog.conf' -RoninData 'C:\ronin'
+    $expected = @('set:worker_pool_id=gecko-t/win11-64-25h2', 'nxlog-conf', 'restart:nxlog', 'set:Start=4', 'set:Start=4', 'net:Private')
+    if ($t.Page) { $expected += "set:PagingFiles=$($t.Page)\pagefile.sys 8192 8192" }
+    if ($t.Hg) { $expected += 'mkdir:D:\hg-shared', 'icacls:D:\hg-shared' }
+    $expected += 'gpu', 'set:inmutable=true'
+    if (Compare-Object $expected $script:calls) { throw "Bad first boot steps for $($t.Drive): $($script:calls -join ' | ')" }
 }
 'Azure startup checks passed'

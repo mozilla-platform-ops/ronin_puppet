@@ -7,7 +7,8 @@ class win_nxlog (
   String $location,
   String $node_name,
   String $log_aggregator,
-  String $conf_file
+  String $conf_file,
+  Optional[String] $worker_conf_file = undef,
 ) {
   if $facts['os']['name'] == 'Windows' {
     include win_nxlog::install

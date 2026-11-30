@@ -78,10 +78,14 @@ $SchTasksList = @(
     "WhesvcToast"
 )
 
-Foreach ($Item in $SchTasksList) {
-    $TaskObject = Get-ScheduledTask $Item -ErrorAction SilentlyContinue
-    If ($TaskObject) {
-        Write-Log -Message ("{0} :: Disabling Scheduled Task: {1}" -f $($MyInvocation.MyCommand.Name), $TaskObject.TaskName) -severity 'DEBUG'
-        Disable-ScheduledTask -InputObject $TaskObject | Out-Null
+# One query is much faster than one Get-ScheduledTask call for each name.
+Get-ScheduledTask | Where-Object { $_.TaskName -in $SchTasksList -and $_.State -ne 'Disabled' } | ForEach-Object {
+    $task = $_
+    Write-Log -Message ("{0} :: Disabling Scheduled Task: {1}" -f $($MyInvocation.MyCommand.Name), $task.TaskName) -severity 'DEBUG'
+    try {
+        Disable-ScheduledTask -InputObject $task -ErrorAction Stop | Out-Null
+    }
+    catch {
+        Write-Log -Message ("{0} :: Failed to disable {1}: {2}" -f $($MyInvocation.MyCommand.Name), $task.TaskName, $_.Exception.Message) -severity 'WARN'
     }
 }
