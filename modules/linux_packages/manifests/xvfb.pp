@@ -5,9 +5,14 @@
 class linux_packages::xvfb {
   case $facts['os']['name'] {
     'Ubuntu': {
+      $stamp = '/var/lib/apt/xvfb-update-stamp'
+
+      # Refresh the index at most once a day. Talos hosts run Puppet at every
+      # boot; an update on each run can time out and fail the whole run.
       exec { 'apt-update-xvfb':
-        command => '/usr/bin/apt-get update',
-        # just use inherent ordering, see if it works
+        command  => "/usr/bin/apt-get update && /usr/bin/touch ${stamp}",
+        unless   => "/usr/bin/find ${stamp} -mmin -1440 2>/dev/null | /bin/grep -q .",
+        provider => shell,
       }
       package {
         ['xauth', 'xvfb']:
