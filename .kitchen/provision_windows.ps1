@@ -127,7 +127,7 @@ if (-not $AsSystem -and $currentIdentity -ne 'NT AUTHORITY\SYSTEM') {
 
 # Install OpenVox agent
 Write-Host "Downloading OpenVox agent..."
-$msiUrl = "https://downloads.voxpupuli.org/windows/openvox8/openvox-agent-8.25.0-x64.msi"
+$msiUrl = "https://downloads.voxpupuli.org/windows/openvox9/openvox-agent-9.5.0-x64.msi"
 $msiPath = "C:\openvox-agent.msi"
 Invoke-WebRequest -Uri $msiUrl -OutFile $msiPath -UseBasicParsing
 
