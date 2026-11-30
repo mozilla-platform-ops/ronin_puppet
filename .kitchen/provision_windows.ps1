@@ -250,9 +250,18 @@ foreach ($stage in @('image', 'worker')) {
         '--no-usecacheonfailure' `
         '--detailed-exitcodes' `
         '--no-splay' `
-        '--show_diff'
-    if ($LASTEXITCODE -notin @(0, 2)) {
-        Write-Host "Puppet apply failed (exit code $LASTEXITCODE)."
+        '--show_diff' `
+        '--evaltrace' `
+        '--profile' `
+        '--summarize' `
+        '--logdest' "C:\Windows\Temp\puppet-$stage.log"
+    $puppetExit = $LASTEXITCODE
+    # --evaltrace and --profile make the log too large for the console. Print
+    # notices and errors, then the profile summary.
+    Get-Content "C:\Windows\Temp\puppet-$stage.log" | Where-Object { $_ -match '\((notice|warning|err|alert|emerg|crit)\)' }
+    & C:\ronin_puppet\.kitchen\puppet_profile.ps1 -Log "C:\Windows\Temp\puppet-$stage.log" -Label "$env:PUPPET_ROLE/$workerPoolId/$stage"
+    if ($puppetExit -notin @(0, 2)) {
+        Write-Host "Puppet apply failed (exit code $puppetExit)."
         exit 1
     }
 }
