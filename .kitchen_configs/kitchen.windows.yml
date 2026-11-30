@@ -171,6 +171,10 @@ platforms:
     lifecycle: &gpu_reboot_lifecycle
       pre_converge:
         - remote: |
+            [System.Environment]::SetEnvironmentVariable('PUPPET_ROLE', '<%= ENV['PUPPET_ROLE'] %>', 'Machine')
+            [System.Environment]::SetEnvironmentVariable('RONIN_REF', '<%= ENV['RONIN_REF'] %>', 'Machine')
+            [System.Environment]::SetEnvironmentVariable('WORKER_POOL_ID', '<%= ENV['WORKER_POOL_ID'] %>', 'Machine')
+        - remote: |
             auditpol /set /subcategory:"{0CCE921E-69AE-11D9-BED3-505054503030}" /success:enable; wevtutil sl Microsoft-Windows-TaskScheduler/Operational /e:true; foreach ($n in 'wuauserv','WaaSMedicSvc','UsoSvc') { $p = "HKLM:\SYSTEM\CurrentControlSet\Services\$n"; $acl = Get-Acl $p -Audit; $acl.AddAuditRule((New-Object System.Security.AccessControl.RegistryAuditRule('Everyone','SetValue,Delete','None','None','Success'))); Set-Acl -Path $p -AclObject $acl }; auditpol /get /subcategory:"{0CCE921E-69AE-11D9-BED3-505054503030}"; Write-Output "WUDIAG audit enabled"
       post_converge:
         - remote: |
