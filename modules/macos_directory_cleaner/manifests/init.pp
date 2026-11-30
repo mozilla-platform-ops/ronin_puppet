@@ -4,9 +4,12 @@ class macos_directory_cleaner (
   require packages::python3  # try to fix ordering in kitchen
   require roles_profiles::profiles::pipconf  # Ensures pipconf runs first
 
-  # Install the directory_cleaner package using pip3
+  # directory_cleaner is only published on the internal mirror, not PyPI,
+  # so install the hash-pinned wheel directly. Its dep (toml) comes from PyPI.
+  $wheel_url = 'https://pypi.pub.build.mozilla.org/pub/directory_cleaner-0.2.0-py3-none-any.whl'
+  $wheel_sha256 = 'ed9e953cedec4ddb3be78553324d2b7f10fa10b276e3714629cf2d760d91784c'
   exec { 'install_directory_cleaner':
-    command => '/Library/Frameworks/Python.framework/Versions/3.11/bin/pip3 install directory_cleaner==0.2.0',
+    command => "/Library/Frameworks/Python.framework/Versions/3.11/bin/pip3 install '${wheel_url}#sha256=${wheel_sha256}'",
     unless  => '/Library/Frameworks/Python.framework/Versions/3.11/bin/pip3 show directory_cleaner | grep "Version: 0.2.0"',
     require => Class['roles_profiles::profiles::pipconf'],  # Ensure pipconf runs first
   }
