@@ -13,6 +13,8 @@ class roles_profiles::profiles::gpu_drivers {
         display_name => lookup('windows.gpu.display_name'),
         driver_name  => lookup('windows.gpu.name'),
         srcloc       => lookup('windows.ext_pkg_src'),
+        # Azure images are built without a GPU. Stage the driver for first boot.
+        stage_driver => $facts['custom_win_location'] == 'azure' and $facts['custom_win_os_arch'] != 'aarch64',
         require      => Class['win_packages::vc_redist_2022_x64'],
       }
     }

@@ -47,6 +47,16 @@ Describe 'Drivers' -Tag IntegrationTests {
                 $output | Should-MatchString "^NVIDIA A10-8Q,\s*$([regex]::Escape($version))\s*$"
             }
         }
+        if (($Win10 -or $Win25 -or $Server25) -and $env:WORKER_POOL_ID -notlike '*gpu*') {
+            It 'stages the NVIDIA driver for GPU workers' {
+                $name = Get-HieraValue 'windows.gpu.name'
+                Get-ItemPropertyValue 'HKLM:\SOFTWARE\Mozilla\ronin_puppet' gpu_driver_staged | Should-BeString $name
+                $version = $name.Split('_')[0].Replace('.', '')
+                @(Get-WindowsDriver -Online | Where-Object {
+                        $_.ProviderName -like 'NVIDIA*' -and $_.ClassName -eq 'Display' -and $_.Version.Replace('.', '').EndsWith($version)
+                    }).Count | Should-BeGreaterThan 0
+            }
+        }
         if ($Tester -and -not $Arm) {
             It 'installs Virtual Audio Cable' {
                 $packageDir = Get-HieraValue 'win-worker.variant.vac.package_dir', 'win-worker.vac.package_dir', 'windows.vac.package_dir'

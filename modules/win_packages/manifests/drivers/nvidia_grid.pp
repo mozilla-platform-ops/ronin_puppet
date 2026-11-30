@@ -5,7 +5,8 @@
 class win_packages::drivers::nvidia_grid (
   String $driver_name,
   String $display_name,
-  String $srcloc
+  String $srcloc,
+  Boolean $stage_driver = false,
 ) {
   include win_packages::staging
   $pkg          = "${driver_name}.exe"
@@ -38,6 +39,23 @@ class win_packages::drivers::nvidia_grid (
   registry_value { 'HKLM\SOFTWARE\Mozilla\ronin_puppet\gpu_driver_installer':
     type => string,
     data => $driver_exe,
+  }
+
+  if $stage_driver and $facts['custom_win_gpu'] != 'yes' {
+    include win_packages::sevenzip
+    $stage_ps1 = "${win_packages::staging::path}\\stage_nvidia_driver.ps1"
+
+    file { $stage_ps1:
+      content => file('win_packages/stage_nvidia_driver.ps1'),
+      require => Class['win_packages::staging'],
+    }
+    exec { 'stage_nvidia_driver':
+      command  => "& '${stage_ps1}' -Installer '${driver_exe}' -DriverName '${driver_name}'",
+      unless   => "if ((Get-ItemProperty 'HKLM:\\SOFTWARE\\Mozilla\\ronin_puppet').gpu_driver_staged -eq '${driver_name}') { exit 0 } else { exit 1 }",
+      provider => powershell,
+      timeout  => 900,
+      require  => [File[$stage_ps1], Acl[$driver_exe], Class['win_packages::sevenzip']],
+    }
   }
 
   if $facts['custom_win_gpu'] == 'yes' {

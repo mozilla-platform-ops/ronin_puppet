@@ -97,9 +97,6 @@ Describe 'Files' -Tag IntegrationTests {
 
     Context 'Task storage' {
         It 'has the task drive' { Test-Path "$TaskDrive\" -PathType Container | Should-BeTrue }
-        if ($Arm) {
-            It 'has the ARM temporary drive' { Test-Path 'D:\' -PathType Container | Should-BeTrue }
-        }
         if ($TaskDrive -eq 'C:') {
             # The provisioner's work-volume check verifies the runtime paths.
             if ((Get-HieraValue 'windows_work_volume' -Default 'false') -ne $true) {

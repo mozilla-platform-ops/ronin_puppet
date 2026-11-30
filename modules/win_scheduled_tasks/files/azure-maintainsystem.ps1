@@ -171,11 +171,32 @@ function Assert-AzureGpuReady {
   Write-Log -message 'NVIDIA driver ready.'
 }
 
-# The image is built on a VM without a GPU, so Puppet only stages the driver.
-# Returns $true when the driver was installed and a reboot is needed.
+# The image is built on a VM without a GPU. Puppet adds the driver to the
+# driver store, so Windows installs it when the GPU appears. If that does not
+# happen, run the full installer. Returns $true when a reboot is needed.
 function Install-AzureGpuDriver {
-  param([string] $WorkerPoolId, [string] $Installer)
+  param(
+    [string] $WorkerPoolId,
+    [string] $Installer,
+    [string] $StagedDriver,
+    [int] $WaitSeconds = 120
+  )
   if ($WorkerPoolId -notlike '*gpu*' -or (Test-NvidiaDriverReady)) { return $false }
+  if ($StagedDriver) {
+    $deadline = (Get-Date).AddSeconds($WaitSeconds)
+    while ((Get-Date) -lt $deadline) {
+      Start-Sleep -Seconds 5
+      if (Test-NvidiaDriverReady) {
+        Write-Log -message "Windows installed the staged NVIDIA driver $StagedDriver."
+        return $false
+      }
+      # Code 14: the device needs a restart to use the new driver.
+      if (@($script:videoControllers | Where-Object { $_.PNPDeviceID -like 'PCI\VEN_10DE*' -and $_.ConfigManagerErrorCode -eq 14 })) {
+        return $true
+      }
+    }
+    Write-Log -message "Staged NVIDIA driver $StagedDriver did not install; running the installer." -severity 'WARN'
+  }
   $installed = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
     Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like 'NVIDIA Graphics Driver*' }
   if ($installed) { return $true }
@@ -243,9 +264,10 @@ function Initialize-AzureWorker {
     if ($LASTEXITCODE -ne 0) { throw "icacls failed on $hgShared (exit $LASTEXITCODE)." }
   }
 
-  $gpuKey = Get-ItemProperty -Path $RoninKey -Name gpu_driver_installer -ErrorAction SilentlyContinue
-  $installer = if ($gpuKey) { $gpuKey.gpu_driver_installer } else { $null }
-  $rebootRequired = Install-AzureGpuDriver -WorkerPoolId $WorkerPoolId -Installer $installer
+  $ronin = Get-ItemProperty -Path $RoninKey -ErrorAction SilentlyContinue
+  $installer = if ($ronin -and $ronin.PSObject.Properties['gpu_driver_installer']) { $ronin.gpu_driver_installer } else { $null }
+  $staged = if ($ronin -and $ronin.PSObject.Properties['gpu_driver_staged']) { $ronin.gpu_driver_staged } else { $null }
+  $rebootRequired = Install-AzureGpuDriver -WorkerPoolId $WorkerPoolId -Installer $installer -StagedDriver $staged
 
   Set-ItemProperty -Path $RoninKey -Name inmutable -Value 'true'
   return $rebootRequired
@@ -298,7 +320,8 @@ if ([string]::IsNullOrWhiteSpace($worker_pool_id)) { throw 'Azure worker-pool-id
 Write-Log -message ('Azure worker startup begin - {0:o}' -f (Get-Date).ToUniversalTime()) -severity 'DEBUG'
 Set-AzVMName -Name $compute.name
 $task_drive = if ([string]::IsNullOrEmpty($ronin.task_drive)) { 'D:' } else { $ronin.task_drive }
-if ($ronin.work_volume -ne 1) {
+# Workers that use C: for tasks do not need D:.
+if ($ronin.work_volume -ne 1 -and $task_drive -ne 'C:') {
   Initialize-AzureTemporaryDrive -vmSize $compute.vmSize -TaskDrive $task_drive
 }
 Clear-OldLog

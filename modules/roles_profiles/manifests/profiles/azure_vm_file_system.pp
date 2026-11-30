@@ -7,6 +7,7 @@ class roles_profiles::profiles::azure_vm_file_system {
     'builder', 'tester': {
       class { 'win_filesystem::configure_nvme_disk':
         work_volume => lookup('windows_work_volume', { 'default_value' => false }),
+        task_drive  => lookup('windows_task_drive', { 'default_value' => undef }),
       }
     }
     default: {

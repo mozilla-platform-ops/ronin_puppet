@@ -4,6 +4,7 @@
 
 class win_filesystem::configure_nvme_disk (
   Boolean $work_volume = false,
+  Optional[String] $task_drive = undef,
 ) {
   include win_shared::win_ronin_dirs
 
@@ -21,7 +22,8 @@ class win_filesystem::configure_nvme_disk (
       content => file('win_filesystem/configure_work_volume.ps1'),
       require => Class['win_shared::win_ronin_dirs'],
     }
-  } else {
+  } elsif $task_drive != 'C:' {
+    # Workers that use C: for tasks do not need D:.
     exec { 'configure_nvme_disk':
       command  => sprintf("& '%s'", $configure_nvme_disk_ps1),
       provider => powershell,

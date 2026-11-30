@@ -14,11 +14,12 @@ function Get-ItemProperty { param($Path, $ErrorAction) return $script:uninstall 
 function Test-Path { param($LiteralPath, $PathType) return $true }
 function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:installs++; [pscustomobject]@{ ExitCode = $script:exitCode } }
 
+function Start-Sleep { param($Seconds) $script:controllers = New-Controller $script:afterSleep }
 function New-Controller([string] $case) {
     if ($case -eq 'missing') { return @() }
     @([pscustomobject]@{
             Name = $case; PNPDeviceID = 'PCI\VEN_10DE&DEV_1234'; DriverVersion = 'test'
-            ConfigManagerErrorCode = $(if ($case -eq 'broken') { 43 } else { 0 })
+            ConfigManagerErrorCode = $(switch ($case) { 'broken' { 43 } 'restart' { 14 } default { 0 } })
             InstalledDisplayDrivers = $(if ($case -eq 'basic') { 'BasicDisplay.sys' } else { 'nvgridumx.dll' })
         })
 }
@@ -41,19 +42,27 @@ foreach ($t in @(
         @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Installed = $false; Exit = 0; Reboot = $true; Installs = 1; Throws = $false }
         @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Installed = $false; Exit = 3010; Reboot = $true; Installs = 1; Throws = $false }
         @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Installed = $false; Exit = 1; Reboot = $null; Installs = 1; Throws = $true }
+        # Windows installs the staged driver, with or without a restart.
+        @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Staged = 'x'; After = 'healthy'; Installed = $false; Exit = 0; Reboot = $false; Installs = 0; Throws = $false }
+        @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Staged = 'x'; After = 'restart'; Installed = $false; Exit = 0; Reboot = $true; Installs = 0; Throws = $false }
+        # The staged driver does not install in time, so the installer runs.
+        @{ Pool = 'win11-64-25h2-gpu'; Case = 'basic'; Staged = 'x'; Wait = 0; Installed = $false; Exit = 0; Reboot = $true; Installs = 1; Throws = $false }
     )) {
     $script:controllers = New-Controller $t.Case
     $script:uninstall = if ($t.Installed) { @([pscustomobject]@{ DisplayName = 'NVIDIA Graphics Driver 573.96' }) } else { @() }
     $script:exitCode = $t.Exit; $script:installs = 0
+    $script:afterSleep = if ($t.ContainsKey('After')) { $t.After } else { $t.Case }
+    $staged = if ($t.ContainsKey('Staged')) { $t.Staged } else { $null }
+    $wait = if ($t.ContainsKey('Wait')) { $t.Wait } else { 120 }
     $reboot = $null; $threw = $false
-    try { $reboot = Install-AzureGpuDriver -WorkerPoolId $t.Pool -Installer 'C:\RoninPackages\driver.exe' } catch { $threw = $true }
+    try { $reboot = Install-AzureGpuDriver -WorkerPoolId $t.Pool -Installer 'C:\RoninPackages\driver.exe' -StagedDriver $staged -WaitSeconds $wait } catch { $threw = $true }
     if ($threw -ne $t.Throws -or $script:installs -ne $t.Installs -or (-not $threw -and $reboot -ne $t.Reboot)) {
         throw "Bad GPU install decision: $($t | ConvertTo-Json -Compress)"
     }
 }
 
 # First boot does the per-VM steps, then marks the VM as set up.
-function Install-AzureGpuDriver { param($WorkerPoolId, $Installer) $script:calls += 'gpu'; return $false }
+function Install-AzureGpuDriver { param($WorkerPoolId, $Installer, $StagedDriver) $script:calls += 'gpu'; return $false }
 function Set-ItemProperty { param($Path, $Name, $Value, $Type) $script:calls += "set:${Name}=$($Value -join ',')" }
 function Move-Item { param($LiteralPath, $Destination, [switch]$Force) $script:calls += 'nxlog-conf' }
 function Restart-Service { param($Name) $script:calls += "restart:$Name" }
@@ -62,7 +71,7 @@ function Set-NetConnectionProfile { param([Parameter(ValueFromPipeline)]$InputOb
 function Get-Volume { param($DriveLetter, $ErrorAction) if ($script:hasD) { [pscustomobject]@{ DriveLetter = 'D' } } }
 function New-Item { param($ItemType, $Path, [switch]$Force) $script:calls += "mkdir:$Path" }
 function icacls.exe { $global:LASTEXITCODE = 0; $script:calls += "icacls:$($args[0])" }
-function Get-ItemProperty { param($Path, $Name, $ErrorAction) $null }
+function Get-ItemProperty { param($Path, $Name, $ErrorAction) [pscustomobject]@{ gpu_driver_staged = 'x' } }
 function Test-Path { param($LiteralPath, $PathType) $LiteralPath -notlike '*disable_scheduled_tasks.ps1' }
 foreach ($t in @(@{ Drive = 'C:'; HasD = $true; Page = 'C:'; Hg = $false }, @{ Drive = 'D:'; HasD = $true; Page = 'D:'; Hg = $true }, @{ Drive = 'D:'; HasD = $false; Page = $null; Hg = $false })) {
     $script:calls = @(); $script:hasD = $t.HasD
