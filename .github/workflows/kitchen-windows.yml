@@ -44,42 +44,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Verify the Windows 11 24H2 Enterprise build on Marketplace. Marketplace
-          # and captured NUC images use the top-level path; deployed NUCs can have the
-          # nested path, so Pester fixtures cover both layouts.
-          - role: win116425h2azure
-            worker_pool_id: win11-64-24h2-hw-kitchen
-            kitchen_instance: windows-win11-64-24h2-hw-kitchen
-          - role: win116425h2azure
-            worker_pool_id: win11-64-25h2
-            kitchen_instance: windows-win11-64-25h2
-          - role: win116425h2azure
-            worker_pool_id: win11-64-25h2-gpu-alpha
-            kitchen_instance: windows-win11-64-25h2-gpu
-          - role: win11a6425h2azurebuilder
-            worker_pool_id: win11-a64-25h2-builder
-            kitchen_instance: windows-win11-a64-25h2-builder
-          - role: win11a6425h2azuretester
-            worker_pool_id: win11-a64-25h2-tester
-            kitchen_instance: windows-win11-a64-25h2-tester
-          - role: win2022642009azure
-            worker_pool_id: b-win2022
-            kitchen_instance: windows-win2022-64-2009
-          - role: win20256424h2azure
-            worker_pool_id: b-win2025
-            kitchen_instance: windows-win2025-64-24h2
-          - role: win20256424h2azure
-            worker_pool_id: b-win2025-core
-            kitchen_instance: windows-win2025-64-24h2-core
+          # DIAGNOSTIC BRANCH ONLY: do not merge.
           - role: win20256424h2azure
             worker_pool_id: b-win2025-gpu
             kitchen_instance: windows-win2025-64-24h2-gpu
-          - role: win10642009azure
-            worker_pool_id: win10-64-2009
-            kitchen_instance: windows-win10-64-2009
-          - role: win10642009azure
-            worker_pool_id: win10-64-2009-gpu-alpha
-            kitchen_instance: windows-win10-64-2009-gpu
     permissions:
       id-token: write
       contents: read
