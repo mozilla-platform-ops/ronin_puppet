@@ -21,6 +21,7 @@ class roles_profiles::profiles::scheduled_tasks {
       }
       class { 'win_scheduled_tasks::maintain_system':
         startup_script => $startup_script,
+        setup_complete => $facts['custom_win_location'] == 'azure',
       }
     }
     default: {

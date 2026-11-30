@@ -75,7 +75,12 @@ $SchTasksList = @(
     "PolicyConfiguration",
     # Bug 2002658: toast tasks that steal focus from test windows
     "RecoverabilityToastTask",
-    "WhesvcToast"
+    "WhesvcToast",
+    # The image build compiles .NET native images. Do not compile on workers.
+    ".NET Framework NGEN v4.0.30319",
+    ".NET Framework NGEN v4.0.30319 64",
+    ".NET Framework NGEN v4.0.30319 Critical",
+    ".NET Framework NGEN v4.0.30319 64 Critical"
 )
 
 # One query is much faster than one Get-ScheduledTask call for each name.

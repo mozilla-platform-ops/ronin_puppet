@@ -3,7 +3,8 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 class win_scheduled_tasks::maintain_system (
-    String $startup_script
+    String $startup_script,
+    Boolean $setup_complete = false,
 ) {
 
     $maintainsystem_ps1 = "${facts['custom_win_roninprogramdata']}\\maintainsystem.ps1"
@@ -29,6 +30,25 @@ class win_scheduled_tasks::maintain_system (
                 'minutes_duration' => '0'
             }],
             user      => 'system',
+        }
+        if $setup_complete {
+            # Azure's SetupComplete.cmd calls this file when Windows setup
+            # completes on the first boot. Add a line; do not replace Azure's.
+            $oem_dir = "${facts['custom_win_systemdrive']}\\Windows\\OEM"
+            $setup_complete2 = "${oem_dir}\\SetupComplete2.cmd"
+            file { $oem_dir:
+                ensure => directory,
+            }
+            file { $setup_complete2:
+                ensure  => file,
+                replace => false,
+                require => File[$oem_dir],
+            }
+            file_line { 'setupcomplete2_maintain_system':
+                path    => $setup_complete2,
+                line    => "${facts['custom_win_system32']}\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -ExecutionPolicy Bypass -File ${maintainsystem_ps1} -SetupComplete",
+                require => [File[$setup_complete2], File[$maintainsystem_ps1]],
+            }
         }
     } else {
         fail("${module_name} does not support ${$facts['os']['name']}")

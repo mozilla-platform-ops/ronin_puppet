@@ -11,6 +11,11 @@ Describe 'Scheduled tasks' -Tag IntegrationTests {
             if ($Tester) { $tasks += @{ Name = 'kill_remote_clipboard'; Script = 'kill_local_clipboard.ps1' } }
         }
 
+        It 'runs the startup script when Windows setup completes' {
+            Get-Content "$env:SystemRoot\OEM\SetupComplete2.cmd" -Raw |
+                Should-MatchString ([regex]::Escape("$Ronin\maintainsystem.ps1 -SetupComplete"))
+        }
+
         It 'runs <Name> as SYSTEM' -ForEach $tasks {
             $task = Get-ScheduledTask -TaskName $Name | Select-Object -First 1
             $task.Settings.Enabled | Should-BeTrue

@@ -75,6 +75,12 @@ class roles_profiles::profiles::disable_services {
             ## Taken from https://github.com/The-Virtual-Desktop-Team/Virtual-Desktop-Optimization-Tool
             ## Bug 1913499 https://bugzilla.mozilla.org/show_bug.cgi?id=1913499
             include win_disable_services::disable_scheduled_tasks
+            # Device management enrollment restarts many times during first boot.
+            # CI workers are not enrolled in device management.
+            registry_value { 'HKLM\SYSTEM\CurrentControlSet\Services\DmEnrollmentSvc\Start':
+              type => dword,
+              data => 4,
+            }
           }
           default: {
           }

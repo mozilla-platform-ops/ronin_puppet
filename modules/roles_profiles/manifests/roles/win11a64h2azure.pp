@@ -32,6 +32,7 @@ class roles_profiles::roles::win11a64h2azure (
   include roles_profiles::profiles::git
   include roles_profiles::profiles::mozilla_build
   include roles_profiles::profiles::windows_worker_runner
+  include roles_profiles::profiles::dotnet_native_images
 
   unless $tester {
     include roles_profiles::profiles::google_auth

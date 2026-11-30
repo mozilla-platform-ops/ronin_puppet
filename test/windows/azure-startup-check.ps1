@@ -15,6 +15,7 @@ function Test-Path { param($LiteralPath, $PathType) return $true }
 function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:installs++; [pscustomobject]@{ ExitCode = $script:exitCode } }
 
 function Start-Sleep { param($Seconds) $script:controllers = New-Controller $script:afterSleep }
+function pnputil.exe { $script:scans++ }
 function New-Controller([string] $case) {
     if ($case -eq 'missing') { return @() }
     @([pscustomobject]@{
@@ -54,11 +55,13 @@ foreach ($t in @(
     $script:afterSleep = if ($t.ContainsKey('After')) { $t.After } else { $t.Case }
     $staged = if ($t.ContainsKey('Staged')) { $t.Staged } else { $null }
     $wait = if ($t.ContainsKey('Wait')) { $t.Wait } else { 120 }
-    $reboot = $null; $threw = $false
+    $reboot = $null; $threw = $false; $script:scans = 0
     try { $reboot = Install-AzureGpuDriver -WorkerPoolId $t.Pool -Installer 'C:\RoninPackages\driver.exe' -StagedDriver $staged -WaitSeconds $wait } catch { $threw = $true }
     if ($threw -ne $t.Throws -or $script:installs -ne $t.Installs -or (-not $threw -and $reboot -ne $t.Reboot)) {
         throw "Bad GPU install decision: $($t | ConvertTo-Json -Compress)"
     }
+    # Ask Plug and Play to install the staged driver before waiting for it.
+    if ($script:scans -ne [int]$t.ContainsKey('Staged')) { throw "Bad device scan count: $($t | ConvertTo-Json -Compress)" }
 }
 
 # First boot does the per-VM steps, then marks the VM as set up.
@@ -92,12 +95,13 @@ function Get-WinEvent {
 }
 function Write-Log { param($message, $severity) $script:logged = $message }
 Write-BootTimeline -Compute ([pscustomobject]@{ name = 'vm-test'; vmSize = 'Standard_F8alds_v7' }) -WorkerPoolId 'gecko-t/win11-64-25h2' `
-    -FirstBoot $true -ScriptStart $t0.AddSeconds(70) -SetupDone $t0.AddSeconds(82) -WorkerStart $t0.AddSeconds(84)
+    -FirstBoot $true -ScriptStart $t0.AddSeconds(70) -SetupDone $t0.AddSeconds(82) -WorkerStart $t0.AddSeconds(84) `
+    -Trigger 'setupcomplete' -GpuWaitSeconds 4
 foreach ($want in @('boot-timeline vm=vm-test ', 'first_boot=true', 'boots=2', 'first_os_start=2026-11-30T19:06:50Z',
-        'os_start=2026-11-30T19:09:50Z', 'nxlog_start=2026-11-30T19:07:22Z', 'setup_s=12', 'script_to_worker_s=14', 'first_os_to_worker_s=84')) {
+        'os_start=2026-11-30T19:09:50Z', 'nxlog_start=2026-11-30T19:07:22Z', 'setup_s=12', 'script_to_worker_s=14', 'first_os_to_worker_s=84', 'trigger=setupcomplete', 'gpu_wait_s=4')) {
     if (-not $script:logged.Contains($want)) { throw "Boot timeline is missing '$want': $script:logged" }
 }
 Write-BootTimeline -Compute ([pscustomobject]@{ name = 'vm-test'; vmSize = 'x' }) -WorkerPoolId 'p' -FirstBoot $false `
     -ScriptStart $t0 -SetupDone $null -WorkerStart $t0.AddSeconds(2)
-if (-not $script:logged.Contains('setup_done=none')) { throw "Bad later-boot timeline: $script:logged" }
+if (-not $script:logged.Contains('setup_done=none') -or -not $script:logged.Contains('trigger=task') -or -not $script:logged.Contains('gpu_wait_s=none')) { throw "Bad later-boot timeline: $script:logged" }
 'Azure startup checks passed'

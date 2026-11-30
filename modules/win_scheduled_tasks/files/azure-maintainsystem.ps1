@@ -7,6 +7,12 @@ file, You can obtain one at http://mozilla.org/MPL/2.0/.
 # Azure worker startup. Puppet runs only during the image build. On the first
 # boot of a VM, Initialize-AzureWorker does the few per-VM steps, then the
 # worker starts. Later boots only do the per-boot steps.
+#
+# Windows runs this script from C:\Windows\OEM\SetupComplete2.cmd as soon as
+# setup completes on the first boot (-SetupComplete), and from the
+# maintain_system boot task on every boot. A lock lets only one copy run.
+[CmdletBinding()]
+param ([switch] $SetupComplete)
 
 function Write-Log {
   param (
@@ -179,23 +185,31 @@ function Install-AzureGpuDriver {
     [string] $WorkerPoolId,
     [string] $Installer,
     [string] $StagedDriver,
-    [int] $WaitSeconds = 120
+    [int] $WaitSeconds = 30
   )
+  $script:gpuWaitSeconds = 0
   if ($WorkerPoolId -notlike '*gpu*' -or (Test-NvidiaDriverReady)) { return $false }
   if ($StagedDriver) {
-    $deadline = (Get-Date).AddSeconds($WaitSeconds)
-    while ((Get-Date) -lt $deadline) {
-      Start-Sleep -Seconds 5
+    $start = Get-Date
+    # Ask Plug and Play to install drivers for new devices now. Windows 10 2004+.
+    & pnputil.exe /scan-devices | Out-Null
+    $deadline = $start.AddSeconds($WaitSeconds)
+    while ($true) {
       if (Test-NvidiaDriverReady) {
-        Write-Log -message "Windows installed the staged NVIDIA driver $StagedDriver."
+        $script:gpuWaitSeconds = [int]((Get-Date) - $start).TotalSeconds
+        Write-Log -message "Windows installed the staged NVIDIA driver $StagedDriver in $($script:gpuWaitSeconds) s."
         return $false
       }
       # Code 14: the device needs a restart to use the new driver.
       if (@($script:videoControllers | Where-Object { $_.PNPDeviceID -like 'PCI\VEN_10DE*' -and $_.ConfigManagerErrorCode -eq 14 })) {
+        $script:gpuWaitSeconds = [int]((Get-Date) - $start).TotalSeconds
         return $true
       }
+      if ((Get-Date) -ge $deadline) { break }
+      Start-Sleep -Seconds 2
     }
-    Write-Log -message "Staged NVIDIA driver $StagedDriver did not install; running the installer." -severity 'WARN'
+    $script:gpuWaitSeconds = [int]((Get-Date) - $start).TotalSeconds
+    Write-Log -message "Staged NVIDIA driver $StagedDriver did not install in $WaitSeconds s; running the installer." -severity 'WARN'
   }
   $installed = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
     Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like 'NVIDIA Graphics Driver*' }
@@ -282,7 +296,9 @@ function Write-BootTimeline {
     [bool] $FirstBoot,
     [datetime] $ScriptStart,
     [Nullable[datetime]] $SetupDone,
-    [datetime] $WorkerStart
+    [datetime] $WorkerStart,
+    [string] $Trigger = 'task',
+    [object] $GpuWaitSeconds = $null
   )
   $since = $ScriptStart.AddHours(-2)
   $osStarts = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-General'; Id = 12; StartTime = $since } -ErrorAction SilentlyContinue |
@@ -298,6 +314,7 @@ function Write-BootTimeline {
     pool                   = $WorkerPoolId
     size                   = $Compute.vmSize
     first_boot             = $FirstBoot.ToString().ToLower()
+    trigger                = $Trigger
     boots                  = $osStarts.Count
     first_os_start         = & $fmt $firstOs
     os_start               = & $fmt $thisOs
@@ -309,6 +326,7 @@ function Write-BootTimeline {
     setup_s                = & $sec $ScriptStart $SetupDone
     script_to_worker_s     = & $sec $ScriptStart $WorkerStart
     first_os_to_worker_s   = & $sec $firstOs $WorkerStart
+    gpu_wait_s             = if ($null -ne $GpuWaitSeconds) { $GpuWaitSeconds } else { 'none' }
   }
   Write-Log -message ('boot-timeline ' + (($fields.GetEnumerator() | ForEach-Object { '{0}={1}' -f $_.Key, $_.Value }) -join ' '))
 }
@@ -335,6 +353,12 @@ function Start-WorkerRunner {
 if ($MyInvocation.InvocationName -eq '.') {
   return
 }
+
+# SetupComplete2.cmd and the boot task can both start on the first boot. The
+# second copy waits, then sees that first-boot setup is done.
+$lock = New-Object System.Threading.Mutex($false, 'Global\RoninAzureWorkerStartup')
+try { $null = $lock.WaitOne() } catch [System.Threading.AbandonedMutexException] { }
+$trigger = if ($SetupComplete) { 'setupcomplete' } else { 'task' }
 
 $ronin_key = 'HKLM:\SOFTWARE\Mozilla\ronin_puppet'
 $ronin = Get-ItemProperty -Path $ronin_key
@@ -406,7 +430,8 @@ $worker_start = Get-Date
 Write-Log -message ('Azure worker startup end - {0:o}' -f $worker_start.ToUniversalTime()) -severity 'DEBUG'
 try {
   Write-BootTimeline -Compute $compute -WorkerPoolId $worker_pool_id -FirstBoot $first_boot `
-    -ScriptStart $script_start -SetupDone $setup_done -WorkerStart $worker_start
+    -ScriptStart $script_start -SetupDone $setup_done -WorkerStart $worker_start `
+    -Trigger $trigger -GpuWaitSeconds $(if ($first_boot) { $script:gpuWaitSeconds } else { $null })
 }
 catch {
   Write-Log -message "boot-timeline failed: $_" -severity 'WARN'
