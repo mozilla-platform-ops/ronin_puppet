@@ -219,6 +219,7 @@ platforms:
       location: 'West US 3'
       machine_size: 'Standard_NV12ads_A10_v5'
       spot_instance: false
+      image_urn: MicrosoftWindowsServer:WindowsServer:2025-datacenter-g2:latest
       azure_resource_group_name: ronin-puppet-test-kitchen-win2025-64-24h2-gpu
       vm_tags:
         owner: relops@mozilla.com
