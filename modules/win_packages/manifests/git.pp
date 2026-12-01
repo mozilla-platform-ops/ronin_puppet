@@ -19,12 +19,14 @@ class win_packages::git (
   $path = "${win_packages::staging::path}\\${installer}"
 
   archive { 'git_installer':
-    ensure  => present,
-    source  => "https://github.com/git-for-windows/git/releases/download/v${release}/${installer}",
-    path    => $path,
-    extract => false,
-    cleanup => false,
-    require => Class['win_packages::staging'],
+    # Download with curl.exe (Windows 10 1803 and later), not Ruby Net::HTTP.
+    ensure   => present,
+    provider => 'curl',
+    source   => "https://github.com/git-for-windows/git/releases/download/v${release}/${installer}",
+    path     => $path,
+    extract  => false,
+    cleanup  => false,
+    require  => Class['win_packages::staging'],
   }
 
   acl { $path:

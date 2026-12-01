@@ -15,13 +15,15 @@ class win_packages::vc_redist_2022_x64 {
     $powershell      = "${facts['custom_win_systemdrive']}\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
 
     archive { 'vc_redist_2022_x64':
-      ensure  => 'present',
-      source  => "${srcloc}/${pkg}",
-      path    => $pkgpath,
-      creates => $pkgpath,
-      cleanup => false,
-      extract => false,
-      require => [Class['win_packages::vc_redist_2022_x86'], Class['win_packages::staging']],
+      # Download with curl.exe (Windows 10 1803 and later), not Ruby Net::HTTP.
+      ensure   => 'present',
+      provider => 'curl',
+      source   => "${srcloc}/${pkg}",
+      path     => $pkgpath,
+      creates  => $pkgpath,
+      cleanup  => false,
+      extract  => false,
+      require  => [Class['win_packages::vc_redist_2022_x86'], Class['win_packages::staging']],
     }
 
     acl { $pkgpath:

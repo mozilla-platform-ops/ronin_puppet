@@ -19,13 +19,15 @@ define win_packages::win_msi_pkg (
 
   # Use https://github.com/voxpupuli/puppet-archive instead of built-in file resource type to download files
   archive { $title:
-    ensure  => 'present',
-    source  => $url,
-    path    => $pkgpath,
-    creates => $pkgpath,
-    cleanup => false,
-    extract => false,
-    require => Class['win_packages::staging'],
+    # Download with curl.exe (Windows 10 1803 and later), not Ruby Net::HTTP.
+    ensure   => 'present',
+    provider => 'curl',
+    source   => $url,
+    path     => $pkgpath,
+    creates  => $pkgpath,
+    cleanup  => false,
+    extract  => false,
+    require  => Class['win_packages::staging'],
   }
 
   acl { $pkgpath:

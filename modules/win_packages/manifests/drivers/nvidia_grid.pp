@@ -12,13 +12,15 @@ class win_packages::drivers::nvidia_grid (
   $driver_exe   = "${win_packages::staging::path}\\${pkg}"
 
   archive { $driver_name:
-    ensure  => 'present',
-    source  => "${srcloc}/${driver_name}.exe",
-    path    => $driver_exe,
-    creates => $driver_exe,
-    cleanup => false,
-    extract => false,
-    require => Class['win_packages::staging'],
+    # Download with curl.exe (Windows 10 1803 and later), not Ruby Net::HTTP.
+    ensure   => 'present',
+    provider => 'curl',
+    source   => "${srcloc}/${driver_name}.exe",
+    path     => $driver_exe,
+    creates  => $driver_exe,
+    cleanup  => false,
+    extract  => false,
+    require  => Class['win_packages::staging'],
   }
 
   acl { $driver_exe:

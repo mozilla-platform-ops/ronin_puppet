@@ -16,13 +16,15 @@ define win_packages::win_exe_pkg (
   $pkgpath     = "${pkgdir}\\${pkg}"
 
   archive { $title:
-    ensure  => 'present',
-    source  => $url,
-    path    => $pkgpath,
-    creates => $pkgpath,
-    cleanup => false,
-    extract => false,
-    require => Class['win_packages::staging'],
+    # Download with curl.exe (Windows 10 1803 and later), not Ruby Net::HTTP.
+    ensure   => 'present',
+    provider => 'curl',
+    source   => $url,
+    path     => $pkgpath,
+    creates  => $pkgpath,
+    cleanup  => false,
+    extract  => false,
+    require  => Class['win_packages::staging'],
   }
 
   acl { $pkgpath:
