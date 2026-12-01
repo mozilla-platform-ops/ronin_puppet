@@ -11,10 +11,13 @@ class win_packages::drivers::nvidia_grid (
   $pkg          = "${driver_name}.exe"
   $driver_exe   = "${win_packages::staging::path}\\${pkg}"
 
-  file { $driver_exe:
-    ensure  => file,
+  archive { $driver_name:
+    ensure  => 'present',
     source  => "${srcloc}/${driver_name}.exe",
-    replace => false,
+    path    => $driver_exe,
+    creates => $driver_exe,
+    cleanup => false,
+    extract => false,
     require => Class['win_packages::staging'],
   }
 
@@ -27,7 +30,7 @@ class win_packages::drivers::nvidia_grid (
       { identity => 'S-1-5-32-544', rights => ['full'] },
       { identity => 'S-1-5-32-545', rights => ['read', 'execute'] },
     ],
-    require                    => File[$driver_exe],
+    require                    => Archive[$driver_name],
   }
 
   if $facts['custom_win_gpu'] == 'yes' {
