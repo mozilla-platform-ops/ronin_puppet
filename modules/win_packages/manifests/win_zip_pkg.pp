@@ -19,17 +19,11 @@ define win_packages::win_zip_pkg (
   $source      = "\"${pkgpath}\""
   $url         = "${srcloc}/${pkg}"
 
-  # Use https://github.com/voxpupuli/puppet-archive instead of built-in file resource type to download files
-  archive { $title:
-    # Download with curl.exe (Windows 10 1803 and later), not Ruby Net::HTTP.
-    ensure   => 'present',
-    provider => 'curl',
-    source   => $url,
-    path     => $pkgpath,
-    creates  => $pkgpath,
-    cleanup  => false,
-    extract  => false,
-    require  => Class['win_packages::staging'],
+  file { $pkgpath:
+    ensure  => file,
+    source  => $url,
+    replace => false,
+    require => Class['win_packages::staging'],
   }
 
   acl { $pkgpath:
@@ -41,7 +35,7 @@ define win_packages::win_zip_pkg (
       { identity => 'S-1-5-32-544', rights => ['full'] },
       { identity => 'S-1-5-32-545', rights => ['read', 'execute'] },
     ],
-    require                    => Archive[$title],
+    require                    => File[$pkgpath],
   }
 
   file { $destination:

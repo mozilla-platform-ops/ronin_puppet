@@ -18,15 +18,11 @@ class win_packages::git (
   $installer = "Git-${version}-${arch}.exe"
   $path = "${win_packages::staging::path}\\${installer}"
 
-  archive { 'git_installer':
-    # Download with curl.exe (Windows 10 1803 and later), not Ruby Net::HTTP.
-    ensure   => present,
-    provider => 'curl',
-    source   => "https://github.com/git-for-windows/git/releases/download/v${release}/${installer}",
-    path     => $path,
-    extract  => false,
-    cleanup  => false,
-    require  => Class['win_packages::staging'],
+  file { $path:
+    ensure  => file,
+    source  => "https://github.com/git-for-windows/git/releases/download/v${release}/${installer}",
+    replace => false,
+    require => Class['win_packages::staging'],
   }
 
   acl { $path:
@@ -38,7 +34,7 @@ class win_packages::git (
       { identity => 'S-1-5-32-544', rights => ['full'] },
       { identity => 'S-1-5-32-545', rights => ['read', 'execute'] },
     ],
-    require                    => Archive['git_installer'],
+    require                    => File[$path],
   }
 
   # Recheck at apply time so a missing or stale fact cannot downgrade Git.

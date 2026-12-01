@@ -29,16 +29,11 @@ class win_packages::vc_redist_2022_x86 {
       require                    => File[$installed_check],
     }
 
-    archive { 'vc_redist_2022_x86':
-      # Download with curl.exe (Windows 10 1803 and later), not Ruby Net::HTTP.
-      ensure   => 'present',
-      provider => 'curl',
-      source   => "${srcloc}/${pkg}",
-      path     => $pkgpath,
-      creates  => $pkgpath,
-      cleanup  => false,
-      extract  => false,
-      require  => Class['win_packages::staging'],
+    file { $pkgpath:
+      ensure  => file,
+      source  => "${srcloc}/${pkg}",
+      replace => false,
+      require => Class['win_packages::staging'],
     }
 
     acl { $pkgpath:
@@ -50,7 +45,7 @@ class win_packages::vc_redist_2022_x86 {
         { identity => 'S-1-5-32-544', rights => ['full'] },
         { identity => 'S-1-5-32-545', rights => ['read', 'execute'] },
       ],
-      require                    => Archive['vc_redist_2022_x86'],
+      require                    => File[$pkgpath],
     }
 
     exec { 'vc_redist_2022_x86install':
