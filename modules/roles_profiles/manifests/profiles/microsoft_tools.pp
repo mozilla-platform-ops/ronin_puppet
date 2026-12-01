@@ -16,11 +16,8 @@ class roles_profiles::profiles::microsoft_tools {
 
       case $func {
         'builder':{
-          ## This class seems to timeout on the first run of a new VM
-          ## For now don't look for it after bootstrap.
-          if $facts['custom_win_bootstrap_stage'] != 'complete' and $facts['custom_win_os_arch'] != 'aarch64' {
-            include win_packages::dxsdk_jun10
-          }
+          # The DirectX SDK (June 2010) and the NetFx3 it needs are not used.
+          # Gecko builds on Server 2025 and ARM64 builders without them.
           include win_packages::binscope
           # Required by rustc (tooltool artefact)
           if $facts['custom_win_os_arch'] == 'aarch64' {

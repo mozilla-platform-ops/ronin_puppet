@@ -27,28 +27,9 @@ Describe 'Programs' -Tag IntegrationTests {
             }
         }
         if ($Server -or ($Arm -and -not $Tester)) {
-            It 'has the expected .NET 3.5 state' {
-                $state = (Get-WindowsOptionalFeature -Online -FeatureName NetFx3).State.ToString()
-                if ($Server25 -or $Arm) { $state | Should-MatchString '^Disabled' }
-                else { $state | Should-BeString 'Enabled' }
-            }
-            if (-not ($Server25 -or $Arm)) {
-                It 'installs .NET 3.5 from the mirrored Features on Demand cab' {
-                    $cab = 'C:\RoninPackages\netfx3\Microsoft-Windows-NetFx3-OnDemand-Package~31bf3856ad364e35~amd64~~.cab'
-                    (Get-FileHash -LiteralPath $cab -Algorithm SHA256).Hash |
-                        Should-BeString '53470DC8BEC1F5343109732AAEB7655DC1988F5ED6967DD129ACDF9693E293BB'
-                }
-            }
-            It 'has the expected DirectX SDK configuration' {
-                $path = [Environment]::GetEnvironmentVariable('DXSDK_DIR', 'Machine')
-                if ($Server25 -or $Arm) {
-                    [string]$path | Should-BeEmptyString
-                    Test-Path "$DxSdk\Include\audiodefs.h" | Should-BeFalse
-                    if ($Server25) { Test-Path $DxSdk | Should-BeFalse }
-                } else {
-                    $path | Should-BeString $DxSdk
-                    Test-Path "$DxSdk\Include\audiodefs.h" | Should-BeTrue
-                }
+            It 'does not have the legacy DirectX SDK' {
+                [string][Environment]::GetEnvironmentVariable('DXSDK_DIR', 'Machine') | Should-BeEmptyString
+                Test-Path $DxSdk | Should-BeFalse
             }
             It 'has BinScope 2014' {
                 ($Software | Where-Object DisplayName -EQ 'Microsoft BinScope 2014' | Select-Object -First 1).DisplayVersion |
