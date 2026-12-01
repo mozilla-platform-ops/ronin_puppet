@@ -19,10 +19,11 @@ class win_packages::git (
   $path = "${win_packages::staging::path}\\${installer}"
 
   file { $path:
-    ensure  => file,
-    source  => "https://github.com/git-for-windows/git/releases/download/v${release}/${installer}",
-    replace => false,
-    require => Class['win_packages::staging'],
+    ensure   => file,
+    source   => "https://github.com/git-for-windows/git/releases/download/v${release}/${installer}",
+    checksum => 'none',
+    replace  => false,
+    require  => Class['win_packages::staging'],
   }
 
   acl { $path:

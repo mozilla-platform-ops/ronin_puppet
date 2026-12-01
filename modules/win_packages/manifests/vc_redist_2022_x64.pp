@@ -15,10 +15,11 @@ class win_packages::vc_redist_2022_x64 {
     $powershell      = "${facts['custom_win_systemdrive']}\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
 
     file { $pkgpath:
-      ensure  => file,
-      source  => "${srcloc}/${pkg}",
-      replace => false,
-      require => [Class['win_packages::vc_redist_2022_x86'], Class['win_packages::staging']],
+      ensure   => file,
+      source   => "${srcloc}/${pkg}",
+      checksum => 'none',
+      replace  => false,
+      require  => [Class['win_packages::vc_redist_2022_x86'], Class['win_packages::staging']],
     }
 
     acl { $pkgpath:
