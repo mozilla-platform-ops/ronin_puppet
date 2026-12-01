@@ -283,7 +283,7 @@ foreach ($stage in @('image', 'worker')) {
     # notices and errors, then the profile summary.
     Get-Content "C:\Windows\Temp\puppet-$stage.log" | Where-Object { $_ -match '\((notice|warning|err|alert|emerg|crit)\)' }
     & C:\ronin_puppet\.kitchen\puppet_profile.ps1 -Log "C:\Windows\Temp\puppet-$stage.log" -Label "$env:PUPPET_ROLE/$workerPoolId/$stage"
-    Write-Host "CPU time by process during the apply ($stage):"
+    Write-Host "CPU time and disk I/O by process during the apply ($stage):"
     Get-Content $cpuOut -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $_" }
     if ($puppetExit -notin @(0, 2)) {
         Write-Host "Puppet apply failed (exit code $puppetExit)."
