@@ -231,28 +231,33 @@ Install-KitchenGit
 $env:FACTER_custom_win_role = $env:PUPPET_ROLE
 $env:FACTER_running_in_test_kitchen = 'true'
 
-# Apply the image settings.
-Write-Host "Running puppet apply for role $env:PUPPET_ROLE..."
-& "$puppetBin\puppet" apply `
-    -e "include roles_profiles::roles::$env:PUPPET_ROLE" `
-    '--modulepath=modules;r10k_modules' `
-    '--hiera_config=hiera.yaml' `
-    '--onetime' `
-    '--verbose' `
-    '--no-daemonize' `
-    '--no-usecacheonfailure' `
-    '--detailed-exitcodes' `
-    '--no-splay' `
-    '--show_diff'
-if ($LASTEXITCODE -notin @(0, 2)) {
-    Write-Host "Puppet apply failed (exit code $LASTEXITCODE)."
-    exit 1
-}
-# Run the worker first-boot setup with the runtime pool ID, as production does.
-$taskDrive = (Get-ItemProperty $roninKey -Name task_drive -ErrorAction SilentlyContinue).task_drive
-if ($taskDrive -eq 'C:') {
-    . "$env:ProgramData\PuppetLabs\ronin\maintainsystem.ps1"
-    $null = Initialize-AzureWorker -WorkerPoolId "gecko-t/$workerPoolId" -TaskDrive $taskDrive
+# Apply the image settings, then check that they survive the runtime pool ID.
+foreach ($stage in @('image', 'worker')) {
+    if ($stage -eq 'worker') {
+        $taskDrive = (Get-ItemProperty $roninKey -Name task_drive -ErrorAction SilentlyContinue).task_drive
+        if ($taskDrive -ne 'C:') { break }
+        # Production no longer runs Puppet on first boot. Run the first-boot setup
+        # with the runtime pool ID instead.
+        . "$env:ProgramData\PuppetLabs\ronin\maintainsystem.ps1"
+        $null = Initialize-AzureWorker -WorkerPoolId "gecko-t/$workerPoolId" -TaskDrive $taskDrive
+        break
+    }
+    Write-Host "Running puppet apply for role $env:PUPPET_ROLE ($stage)..."
+    & "$puppetBin\puppet" apply `
+        -e "include roles_profiles::roles::$env:PUPPET_ROLE" `
+        '--modulepath=modules;r10k_modules' `
+        '--hiera_config=hiera.yaml' `
+        '--onetime' `
+        '--verbose' `
+        '--no-daemonize' `
+        '--no-usecacheonfailure' `
+        '--detailed-exitcodes' `
+        '--no-splay' `
+        '--show_diff'
+    if ($LASTEXITCODE -notin @(0, 2)) {
+        Write-Host "Puppet apply failed (exit code $LASTEXITCODE)."
+        exit 1
+    }
 }
 # Exercise the boot layout after Puppet convergence, before Pester checks.
 if ((Get-ItemProperty $roninKey).work_volume -eq 1) {
