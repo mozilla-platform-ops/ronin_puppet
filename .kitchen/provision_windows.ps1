@@ -256,6 +256,11 @@ foreach ($stage in @('image', 'worker')) {
         Set-ItemProperty $roninKey -Name bootstrap_stage -Value 'complete'
     }
     Write-Host "Running puppet apply for role $env:PUPPET_ROLE ($stage)..."
+    $cpuOut = "C:\Windows\Temp\cpu-$stage.txt"
+    $cpuStop = "C:\Windows\Temp\cpu-$stage.stop"
+    $cpuSampler = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\ronin_puppet\.kitchen\cpu_sampler.ps1',
+        '-Out', $cpuOut, '-StopFile', $cpuStop)
     & "$puppetBin\puppet" apply `
         -e "include roles_profiles::roles::$env:PUPPET_ROLE" `
         '--modulepath=modules;r10k_modules' `
@@ -272,10 +277,14 @@ foreach ($stage in @('image', 'worker')) {
         '--summarize' `
         '--logdest' "C:\Windows\Temp\puppet-$stage.log"
     $puppetExit = $LASTEXITCODE
+    New-Item -ItemType File -Path $cpuStop -Force | Out-Null
+    $cpuSampler.WaitForExit(30000) | Out-Null
     # --evaltrace and --profile make the log too large for the console. Print
     # notices and errors, then the profile summary.
     Get-Content "C:\Windows\Temp\puppet-$stage.log" | Where-Object { $_ -match '\((notice|warning|err|alert|emerg|crit)\)' }
     & C:\ronin_puppet\.kitchen\puppet_profile.ps1 -Log "C:\Windows\Temp\puppet-$stage.log" -Label "$env:PUPPET_ROLE/$workerPoolId/$stage"
+    Write-Host "CPU time by process during the apply ($stage):"
+    Get-Content $cpuOut -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $_" }
     if ($puppetExit -notin @(0, 2)) {
         Write-Host "Puppet apply failed (exit code $puppetExit)."
         exit 1
