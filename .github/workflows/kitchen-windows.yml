@@ -176,6 +176,23 @@ jobs:
           echo "::error::All $max_attempts attempts failed"
           exit 1
 
+      - name: Windows Update diagnostics
+        if: always() && endsWith(matrix.kitchen_instance, '-gpu')
+        env:
+          KITCHEN_YAML: .kitchen_configs/kitchen.windows.yml
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          KITCHEN_ADMIN_PASSWORD: ${{ env.KITCHEN_ADMIN_PASSWORD }}
+          PUPPET_ROLE: ${{ matrix.role }}
+          WORKER_POOL_ID: ${{ matrix.worker_pool_id }}
+          RONIN_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          kitchen=(bundle exec kitchen)
+          if [[ "$PUPPET_ROLE" == win20256424h2azure ]]; then
+            kitchen=(bundle exec ruby -r./test/support/winrm_fs_server2025 -S kitchen)
+          fi
+          "${kitchen[@]}" exec ${{ matrix.kitchen_instance }} -c "$(cat test/windows/wudiag.ps1)" || true
+          "${kitchen[@]}" exec ${{ matrix.kitchen_instance }} -c "$(cat test/windows/wuetl.ps1)" || true
+
       - name: Upload Pester results
         if: always()
         uses: actions/upload-artifact@v4.6.2
