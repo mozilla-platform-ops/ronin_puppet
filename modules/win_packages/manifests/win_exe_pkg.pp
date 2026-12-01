@@ -16,11 +16,10 @@ define win_packages::win_exe_pkg (
   $pkgpath     = "${pkgdir}\\${pkg}"
 
   file { $pkgpath:
-    ensure   => file,
-    source   => $url,
-    checksum => 'none',
-    replace  => false,
-    require  => Class['win_packages::staging'],
+    ensure  => file,
+    source  => $url,
+    replace => false,
+    require => Class['win_packages::staging'],
   }
 
   acl { $pkgpath:

@@ -30,11 +30,10 @@ class win_packages::vc_redist_2022_x86 {
     }
 
     file { $pkgpath:
-      ensure   => file,
-      source   => "${srcloc}/${pkg}",
-      checksum => 'none',
-      replace  => false,
-      require  => Class['win_packages::staging'],
+      ensure  => file,
+      source  => "${srcloc}/${pkg}",
+      replace => false,
+      require => Class['win_packages::staging'],
     }
 
     acl { $pkgpath:

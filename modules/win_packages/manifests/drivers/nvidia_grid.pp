@@ -12,11 +12,10 @@ class win_packages::drivers::nvidia_grid (
   $driver_exe   = "${win_packages::staging::path}\\${pkg}"
 
   file { $driver_exe:
-    ensure   => file,
-    source   => "${srcloc}/${driver_name}.exe",
-    checksum => 'none',
-    replace  => false,
-    require  => Class['win_packages::staging'],
+    ensure  => file,
+    source  => "${srcloc}/${driver_name}.exe",
+    replace => false,
+    require => Class['win_packages::staging'],
   }
 
   acl { $driver_exe:
