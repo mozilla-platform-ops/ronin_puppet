@@ -191,6 +191,7 @@ jobs:
             kitchen=(bundle exec ruby -r./test/support/winrm_fs_server2025 -S kitchen)
           fi
           "${kitchen[@]}" exec ${{ matrix.kitchen_instance }} -c "$(cat test/windows/wudiag.ps1)" || true
+          "${kitchen[@]}" exec ${{ matrix.kitchen_instance }} -c "$(cat test/windows/wuetl.ps1)" || true
 
       - name: Upload Pester results
         if: always()
