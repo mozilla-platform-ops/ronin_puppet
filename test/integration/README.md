@@ -53,6 +53,12 @@ the Azure provisioner on an existing worker. Use its actual pool ID for
 `WORKER_POOL_ID`. The tests use `C:/ronin` on hardware and `C:/ronin_puppet` in
 Azure CI. Azure-only assertions are not used on hardware.
 
+`Hardware.Tests.ps1` checks AppXSvc, its startup task, and the Intel display
+driver on deployed NUCs. Ref roles require the Intel Graphics Software service
+to be absent. Other hardware roles check for the service when the installer is
+staged or required. NUC13 roles also check staged BIOS files and the latest
+retained BIOS apply outcome. This does not read or change firmware settings.
+
 Pester 6.2 loads `Pester.BeforeContainer.ps1` automatically for each test file.
 It supplies shared settings during discovery and execution. Tests do not need
 to import a settings file. `Run.RepoRoot` is set to the verifier directory so
