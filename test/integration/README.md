@@ -43,11 +43,15 @@ bundle exec kitchen test windows-win11-64-25h2
 The existing Azure credentials, `KITCHEN_ADMIN_PASSWORD`, and `RONIN_REF` are
 also required. The Windows GitHub Actions workflow sets these values.
 
-Tests read expected settings with `puppet lookup` through `Get-HieraValue`.
-The command uses `C:/ronin_puppet/hiera.yaml`, from the `RONIN_REF` checkout used
-for provisioning, and the selected role's `custom_win_role` fact. Tests specify
-the Hiera keys and fallback keys used by their Puppet profiles. Shared checks
-run once per VM; role conditions select the remaining checks.
+Tests read the installed Puppet role from the Ronin registry key. If you set
+`PUPPET_ROLE`, it must match the installed role. `Get-HieraValue` uses the same
+role-specific Hiera keys and fallbacks as the Puppet profiles.
+
+For an existing 24H2 hardware worker (`win116424h2hw*`), use an SSH Kitchen
+configuration with a no-op provisioner and the same Pester verifier. Do not use
+the Azure provisioner on an existing worker. Use its actual pool ID for
+`WORKER_POOL_ID`. The tests use `C:/ronin` on hardware and `C:/ronin_puppet` in
+Azure CI. Azure-only assertions are not used on hardware.
 
 Pester 6.2 loads `Pester.BeforeContainer.ps1` automatically for each test file.
 It supplies shared settings during discovery and execution. Tests do not need

@@ -3,7 +3,7 @@
 Describe 'Drivers' -Tag IntegrationTests {
     Context 'Defender driver path handling' {
         BeforeAll {
-            . 'C:\ronin_puppet\modules\win_shared\files\defender_driver.ps1'
+            . "$RoninSource/modules/win_shared/files/defender_driver.ps1"
         }
 
         It 'renames the nested 24H2 hardware path drivers\wd\WdFilter.sys to WdFilter.sys.bak' {
@@ -30,7 +30,7 @@ Describe 'Drivers' -Tag IntegrationTests {
         }
     }
 
-    Context 'Windows 11 24H2 Kitchen image' -Skip:($env:WORKER_POOL_ID -ne 'win11-64-24h2-hw-kitchen') {
+    Context 'Windows 11 24H2' -Skip:(-not $Hardware -and $env:WORKER_POOL_ID -ne 'win11-64-24h2-hw-kitchen') {
         It 'uses Windows 11 Enterprise build 26100' {
             $os = Get-CimInstance Win32_OperatingSystem
             $os.Caption | Should-MatchString '^Microsoft Windows 11 Enterprise'
@@ -51,8 +51,11 @@ Describe 'Drivers' -Tag IntegrationTests {
             It 'installs Virtual Audio Cable' {
                 $packageDir = Get-HieraValue 'win-worker.variant.vac.package_dir', 'win-worker.vac.package_dir', 'windows.vac.package_dir'
                 Test-Path "C:\VAC\$packageDir" -PathType Container | Should-BeTrue
-                $name = Get-HieraValue 'win-worker.variant.vac.service_name', 'win-worker.vac.service_name', 'windows.vac.service_name'
-                (Get-CimInstance Win32_SystemDriver -Filter "Name='$name'").Name | Should-BeString $name
+                # The hardware VAC package specifies the PnP device, not a service name.
+                if (-not $Hardware) {
+                    $name = Get-HieraValue 'win-worker.variant.vac.service_name', 'win-worker.vac.service_name', 'windows.vac.service_name'
+                    (Get-CimInstance Win32_SystemDriver -Filter "Name='$name'").Name | Should-BeString $name
+                }
                 $device = Get-HieraValue 'win-worker.variant.vac.pnp_device_name', 'win-worker.vac.pnp_device_name', 'windows.vac.pnp_device_name'
                 (Get-PnpDevice -Class MEDIA | Where-Object FriendlyName -EQ $device | Select-Object -First 1).FriendlyName |
                     Should-BeString $device

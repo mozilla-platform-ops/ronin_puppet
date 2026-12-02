@@ -8,7 +8,7 @@ Describe 'Scheduled tasks' -Tag IntegrationTests {
                 @{ Name = 'at_task_user_logon'; Script = 'at_task_user_logon.ps1' }
                 @{ Name = 'maintain_system'; Script = 'maintainsystem.ps1' }
             )
-            if ($Tester) { $tasks += @{ Name = 'kill_remote_clipboard'; Script = 'kill_local_clipboard.ps1' } }
+            if ($Tester -and $Azure) { $tasks += @{ Name = 'kill_remote_clipboard'; Script = 'kill_local_clipboard.ps1' } }
         }
 
         It 'runs <Name> as SYSTEM' -ForEach $tasks {

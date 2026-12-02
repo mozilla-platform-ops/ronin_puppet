@@ -21,7 +21,7 @@ Describe 'Files' -Tag IntegrationTests {
     }
 
     Context 'GPU and audio drivers' {
-        if ($Tester -or $Server25) {
+        if ($Azure -and ($Tester -or $Server25)) {
             It 'caches the GPU installer' {
                 $installer = "C:\RoninPackages\$(Get-HieraValue 'windows.gpu.name').exe"
                 Test-Path $installer | Should-BeTrue

@@ -8,7 +8,7 @@ Describe 'Programs' -Tag IntegrationTests {
         ) -ErrorAction SilentlyContinue
     }
 
-    Context 'Azure VM Agent' {
+    Context 'Azure VM Agent' -Skip:(-not $Azure) {
         It 'has the configured Azure VM Agent' {
             $agent = $Software | Where-Object DisplayName -Like 'Windows Azure VM Agent*' | Select-Object -First 1
             $agent.DisplayVersion | Should-BeString ((Get-HieraValue 'windows.azure.vm_agent.version').Split('_')[0])
@@ -118,7 +118,8 @@ Describe 'Programs' -Tag IntegrationTests {
                 # ARM binaries write startup diagnostics to stderr. Redirect before PowerShell 5.1 sees them.
                 $version = cmd.exe /c "`"$_`" --short-version 2>nul"
                 $LASTEXITCODE | Should-Be 0
-                $version | Should-BeString (Get-HieraValue 'win-worker.variant.taskcluster.version', 'windows.taskcluster.version')
+                $defaultKey = if ($Hardware) { 'windows.taskcluster.hw_version' } else { 'windows.taskcluster.version' }
+                $version | Should-BeString (Get-HieraValue 'win-worker.variant.taskcluster.version', $defaultKey)
             }
         }
     }

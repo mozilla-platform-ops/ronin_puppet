@@ -28,7 +28,7 @@ Describe 'Registry' -Tag IntegrationTests {
             foreach ($name in @('wuauserv', 'WaaSMedicSvc', 'DoSvc')) {
                 $settings += @{ Path = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"; Name = 'Start'; Value = '4' }
             }
-            if ($Tester) {
+            if ($Tester -and $Azure) {
                 $settings += @(
                     @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Services\cbdhsvc'; Name = 'Start'; Value = '4' }
                     @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Services\cbdhsvc'; Name = 'UserServiceFlags'; Value = '0' }
