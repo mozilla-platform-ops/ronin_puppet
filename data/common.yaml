@@ -127,7 +127,7 @@ scriptworker_users:
       dmg_prefix: "prod"
       cot_product: "thunderbird"
       widevine_filename: "widevine_prod.crt"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
   ff-prod:
     cltbld:
@@ -143,7 +143,7 @@ scriptworker_users:
       dmg_prefix: "prod"
       cot_product: "firefox"
       widevine_filename: "widevine_prod.crt"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
   vpn-prod:
     cltbld:
@@ -155,7 +155,7 @@ scriptworker_users:
         - mac_sign_pkg
       dmg_prefix: "prod"
       cot_product: "mozillavpn"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
   adhoc-prod:
     cltbld:
@@ -173,7 +173,7 @@ scriptworker_users:
       dmg_prefix: "prod"
       cot_product: "adhoc"
       widevine_filename: "widevine_prod.crt"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
   enterprise-prod:
     cltbld:
@@ -189,7 +189,7 @@ scriptworker_users:
       dmg_prefix: "prod"
       cot_product: "enterprise"
       widevine_filename: "widevine_prod.crt"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
 
 scriptworker_config:
