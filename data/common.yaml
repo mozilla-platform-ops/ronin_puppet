@@ -198,7 +198,7 @@ scriptworker_users:
       supported_behaviors:
         - mac_single_file
       dmg_prefix: "prod"
-      cot_product: "adhoc"
+      cot_product: "taskcluster"
       keychain_filename: "mozilla.20240328.keychain"
       ed_key_filename: "ed25519_privkey"
 
@@ -235,8 +235,8 @@ scriptworker_config:
         worker_type: 'enterprise-signing-mac14m2'
     tc-prod:
         <<: *defaults
-        adhoc_taskcluster_scope_prefix: 'project:adhoc:releng:signing:'
-        worker_type: 'tc-signing-mac15m4'
+        tc_taskcluster_scope_prefix: 'project:taskcluster:releng:signing:'
+        worker_type: 'taskcluster-signing-mac14m2'
     dep:
         <<: *defaults
         ff_taskcluster_scope_prefix: 'project:releng:signing:'
@@ -342,7 +342,6 @@ signingworker_roles:
             apple_asc_provider: 'MozillaCorporation'
             sign_with_entitlements: true
             verify_mac_signature: true
-            adhoc_base_bundle_id: ''
             widevine_url: 'n/a'
             omnija_url: 'n/a'
             langpack_url: 'n/a'
