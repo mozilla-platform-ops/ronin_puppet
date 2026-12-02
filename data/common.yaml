@@ -114,6 +114,14 @@ scriptworker_users:
       cot_product: "adhoc"
       widevine_filename: "widevine_dep.crt"
       keychain_filename: "dep-signing.keychain"
+    tcbld:
+      home: /builds/tc-dep
+      supported_behaviors:
+        - mac_single_file
+      dmg_prefix: "dep"
+      worker_type_prefix: "dep-taskcluster-"
+      cot_product: "taskcluster"
+      keychain_filename: "dep-signing.keychain"
   tb-prod:
     cltbld:
       home: /builds/scriptworker
@@ -244,6 +252,7 @@ scriptworker_config:
         tb_taskcluster_scope_prefix: 'project:comm:thunderbird:releng:signing:'
         vpn_taskcluster_scope_prefix: 'project:mozillavpn:releng:signing:'
         adhoc_taskcluster_scope_prefix: 'project:adhoc:releng:signing:'
+        tc_taskcluster_scope_prefix: 'project:taskcluster:releng:signing:'
         sign_chain_of_trust: false
         verify_cot_signature: false
         worker_type: 'signing-mac14m2'
