@@ -2,7 +2,9 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-class roles_profiles::profiles::windows_worker_runner {
+class roles_profiles::profiles::windows_worker_runner (
+  Optional[String[1]] $generic_worker_version = undef,
+) {
   case $facts['os']['name'] {
     'Windows': {
       $nssm_dir              = lookup('windows.dir.nssm')
@@ -40,7 +42,10 @@ class roles_profiles::profiles::windows_worker_runner {
 
       $generic_worker_dir    = lookup('windows.dir.generic_worker')
       #$gw_name               = lookup('windows.taskcluster.generic-worker.name.amd64')
-      $desired_gw_version    = $taskcluster_version
+      $desired_gw_version    = $generic_worker_version ? {
+        undef   => $taskcluster_version,
+        default => $generic_worker_version,
+      }
       $gw_exe_path           = "${generic_worker_dir}\\generic-worker.exe"
 
       $desired_proxy_version = $taskcluster_version

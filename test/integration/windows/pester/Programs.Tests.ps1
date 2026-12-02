@@ -118,7 +118,13 @@ Describe 'Programs' -Tag IntegrationTests {
                 # ARM binaries write startup diagnostics to stderr. Redirect before PowerShell 5.1 sees them.
                 $version = cmd.exe /c "`"$_`" --short-version 2>nul"
                 $LASTEXITCODE | Should-Be 0
-                $version | Should-BeString (Get-HieraValue 'win-worker.variant.taskcluster.version', 'windows.taskcluster.version')
+                $expectedVersion = if ($Role -eq 'win116424h2hwperfdebug') {
+                    if ($_ -like '*\generic-worker.exe') { '110.0.0' }
+                    else { Get-HieraValue 'win-worker.variant.taskcluster.version', 'windows.taskcluster.hw_version' }
+                } else {
+                    Get-HieraValue 'win-worker.variant.taskcluster.version', 'windows.taskcluster.version'
+                }
+                $version | Should-BeString $expectedVersion
             }
         }
     }
