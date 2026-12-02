@@ -57,6 +57,9 @@ Pester 6.2 loads `Pester.BeforeContainer.ps1` automatically for each test file.
 It supplies shared settings during discovery and execution. Tests do not need
 to import a settings file. `Run.RepoRoot` is set to the verifier directory so
 this also works in Kitchen's copied suite, which has no Git checkout.
+Use discovery for role selection and test data. Pass discovery data to tests
+with `-ForEach`. Inspect the resources under test in `BeforeAll` or `It`.
+Give independent checks separate `It` blocks so one failure does not hide another.
 
 The verifier installs Pester on the test VM and runs PowerShell there. It returns
 JUnit XML and the generated command script to `test-results/<instance>/`,

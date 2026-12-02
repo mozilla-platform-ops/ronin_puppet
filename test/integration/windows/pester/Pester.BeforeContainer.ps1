@@ -26,7 +26,6 @@ $windowsSetup = {
     $Win10 = $Role -eq 'win10642009azure'
     $Win25 = $Role -eq 'win116425h2azure'
     $Server25 = $Role -eq 'win20256424h2azure'
-    $TaskDrive = Get-HieraValue 'windows_task_drive' -Default 'D:'
     $Ronin = 'C:\ProgramData\PuppetLabs\ronin'
     $DxSdk = 'C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)'
 }

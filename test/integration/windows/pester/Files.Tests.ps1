@@ -95,7 +95,7 @@ Describe 'Files' -Tag IntegrationTests {
         }
     }
 
-    Context 'Task storage' {
+    Context 'Task storage' -ForEach @(@{ TaskDrive = (Get-HieraValue 'windows_task_drive' -Default 'D:') }) {
         It 'has the task drive' { Test-Path "$TaskDrive\" -PathType Container | Should-BeTrue }
         if ($Arm) {
             It 'has the ARM temporary drive' { Test-Path 'D:\' -PathType Container | Should-BeTrue }

@@ -48,14 +48,16 @@ Describe 'Drivers' -Tag IntegrationTests {
             }
         }
         if ($Tester -and -not $Arm) {
-            It 'installs Virtual Audio Cable' {
+            It 'stages the configured Virtual Audio Cable package' {
                 $packageDir = Get-HieraValue 'win-worker.variant.vac.package_dir', 'win-worker.vac.package_dir', 'windows.vac.package_dir'
                 Test-Path "C:\VAC\$packageDir" -PathType Container | Should-BeTrue
-                # The hardware VAC package specifies the PnP device, not a service name.
-                if (-not $Hardware) {
-                    $name = Get-HieraValue 'win-worker.variant.vac.service_name', 'win-worker.vac.service_name', 'windows.vac.service_name'
-                    (Get-CimInstance Win32_SystemDriver -Filter "Name='$name'").Name | Should-BeString $name
-                }
+            }
+            # The hardware VAC package specifies the PnP device, not a service name.
+            It 'registers the configured Virtual Audio Cable driver service' -Skip:$Hardware {
+                $name = Get-HieraValue 'win-worker.variant.vac.service_name', 'win-worker.vac.service_name', 'windows.vac.service_name'
+                (Get-CimInstance Win32_SystemDriver -Filter "Name='$name'").Name | Should-BeString $name
+            }
+            It 'registers the configured Virtual Audio Cable device' {
                 $device = Get-HieraValue 'win-worker.variant.vac.pnp_device_name', 'win-worker.vac.pnp_device_name', 'windows.vac.pnp_device_name'
                 (Get-PnpDevice -Class MEDIA | Where-Object FriendlyName -EQ $device | Select-Object -First 1).FriendlyName |
                     Should-BeString $device

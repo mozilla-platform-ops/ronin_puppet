@@ -137,7 +137,10 @@ Describe 'Registry' -Tag IntegrationTests {
     }
 
     Context 'Task storage' {
-        if ($TaskDrive -eq 'C:') {
+        BeforeDiscovery {
+            $taskDrive = Get-HieraValue 'windows_task_drive' -Default 'D:'
+        }
+        if ($taskDrive -eq 'C:') {
             It 'keeps the cache and page file on C:' {
                 Get-ItemPropertyValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' HG_CACHE |
                     Should-BeString 'C:\hg-cache'
