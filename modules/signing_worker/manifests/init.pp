@@ -82,6 +82,7 @@ define signing_worker (
     'thunderbird' => $worker_config['tb_taskcluster_scope_prefix'],
     'mozillavpn' => $worker_config['vpn_taskcluster_scope_prefix'],
     'adhoc' => $worker_config['adhoc_taskcluster_scope_prefix'],
+    'taskcluster' => $worker_config['tc_taskcluster_scope_prefix'],
   }
   $tc_client_id = $cot_product ? {
     'firefox' => $worker_config['ff_taskcluster_client_id'],
@@ -89,6 +90,7 @@ define signing_worker (
     'thunderbird' => $worker_config['tb_taskcluster_client_id'],
     'mozillavpn' => $worker_config['vpn_taskcluster_client_id'],
     'adhoc' => $worker_config['adhoc_taskcluster_client_id'],
+    'taskcluster' => $worker_config['tc_taskcluster_client_id'],
   }
   $tc_access_token = $cot_product ? {
     'firefox' => $worker_config['ff_taskcluster_access_token'],
@@ -96,6 +98,7 @@ define signing_worker (
     'thunderbird' => $worker_config['tb_taskcluster_access_token'],
     'mozillavpn' => $worker_config['vpn_taskcluster_access_token'],
     'adhoc' => $worker_config['adhoc_taskcluster_access_token'],
+    'taskcluster' => $worker_config['tc_taskcluster_access_token'],
   }
 
   $github_oauth_token = dig($worker_config, 'github_oauth_token')

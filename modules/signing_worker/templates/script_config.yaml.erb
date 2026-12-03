@@ -25,6 +25,8 @@ mac_config:
         base_bundle_id: "<%= role_data['tb_base_bundle_id'] %>"
 <% elsif @cot_product == "adhoc" -%>
         base_bundle_id: com.mozilla.app
+<% elsif @cot_product == "taskcluster" -%>
+        base_bundle_id: com.mozilla.app
 <% end -%>
         identity: "<%= role_data['identity'] %>"
         keychain_password: "<%= role_data['keychain_password'] %>"
