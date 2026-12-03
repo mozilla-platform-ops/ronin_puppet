@@ -14,14 +14,6 @@ Describe 'System' -Tag IntegrationTests {
         }
     }
 
-    Context 'Task-user sign-in' -Skip:(-not $DeployedHardware) {
-        It 'has a local generic-worker task user signed in at the console' {
-            $computer = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
-            $localTaskUser = '^{0}\\task_[0-9]+$' -f [regex]::Escape($computer.Name)
-            [string]$computer.UserName | Should-MatchString $localTaskUser -Because 'worker-runner needs an interactive task-user session'
-        }
-    }
-
     Context 'NUC13 BIOS outcome' -Skip:(-not $DeployedHardware -or $ReferenceWorker) {
         It 'records a successful BIOS apply in the latest retained outcome' {
             try {

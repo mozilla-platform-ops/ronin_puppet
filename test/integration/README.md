@@ -59,9 +59,9 @@ for existing and new users; `Services.Tests.ps1` checks AppXSvc itself. Ref role
 to be absent. Other hardware roles check for the service when the installer is
 staged or required. NUC13 roles also check staged BIOS files and the latest
 retained BIOS apply outcome. This does not read or change firmware settings.
-Run hardware verification after the first generic-worker reboot and sign-in.
-The console check expects a local `task_*` user, not the SSH verifier or Setup
-Administrator. It checks sign-in, not whether Taskcluster assigned a task.
+Run hardware Pester checks after Puppet, before starting worker-runner. The service
+must be installed; no task user needs to be signed in. After startup, verify separately
+that this worker claims and completes a Taskcluster smoke task.
 
 Pester 6.2 loads `Pester.BeforeContainer.ps1` automatically for each test file.
 It supplies shared settings during discovery and execution. Tests do not need
