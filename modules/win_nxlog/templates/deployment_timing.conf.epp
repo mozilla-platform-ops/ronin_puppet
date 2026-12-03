@@ -1,7 +1,8 @@
 <%- | String $aggregator | -%>
 <Input deployment_timing>
   Module im_file
-  File 'D:/deployment-timing/*.jsonl'
+  # NXLog CE on Windows needs backslashes to expand this wildcard.
+  File 'D:\\deployment-timing\\*.jsonl'
   SavePos TRUE
   ReadFromLast FALSE
   Exec $SourceName = 'DeployTiming'; $Message = $raw_event;
