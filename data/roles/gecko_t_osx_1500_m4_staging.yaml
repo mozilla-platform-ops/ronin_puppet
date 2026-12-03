@@ -10,8 +10,14 @@ worker_metadata:
 
 # Role-owned Taskcluster worker version (read by profiles::worker; takes
 # precedence over the legacy vault-sourced worker.taskcluster_version below).
-# Pinned to the current effective version -- this is a no-op control move.
-taskcluster_version: '100.5.0'
+taskcluster_version: '118.0.0'
+
+# Developer-ID-signed worker binaries, same as the prod m4 role, so the staging
+# canary exercises the signed download path and the TCC re-anchor. Must be
+# updated together with taskcluster_version above.
+taskcluster_signed_binaries:
+  start-worker: '1cc011f11e13071fd603ec1d2e36d6c88429c7ffa8c8eaa7f32502daea0b99f5'
+  generic-worker-multiuser: 'd50513ecb8177a7c4c2048be691442e1a0903b0ef58c66fc77dbf0590f3c4546'
 
 # Clear the task user's ~/Library/Application Support/Firefox before every task
 # (bug 2046807). Top-level, not under `worker:`, so vault's `worker:` hash cannot
