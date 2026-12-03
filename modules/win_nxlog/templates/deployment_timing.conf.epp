@@ -1,11 +1,64 @@
 <%- | String $aggregator | -%>
+<Extension deployment_timing_json>
+  Module xm_json
+</Extension>
+
 <Input deployment_timing>
   Module im_file
   # NXLog CE on Windows needs backslashes to expand this wildcard.
   File 'D:\\deployment-timing\\*.jsonl'
   SavePos TRUE
   ReadFromLast FALSE
-  Exec $SourceName = 'DeployTiming'; $Message = $raw_event;
+  <Exec>
+    parse_json();
+    $SourceName = 'DeployTiming';
+    $Message = $event;
+    $Message =~ s/_/ /g;
+    $Message =~ s/^os deploy/OS deploy/;
+    $Message =~ s/ start$/ started/;
+    $Message =~ s/ end$/ finished/;
+    if defined $function
+    {
+      $Message = $Message + ': ' + $function + ' (' + $script + ')';
+    }
+    if defined $duration_display
+    {
+      $Message = $Message + ' | duration ' + $duration_display;
+    }
+    else if defined $duration_seconds
+    {
+      $Message = $Message + ' | duration ' + string($duration_seconds) + 's';
+    }
+    if defined $elapsed_display
+    {
+      $Message = $Message + ' | total ' + $elapsed_display;
+    }
+    else if defined $elapsed_seconds
+    {
+      $Message = $Message + ' | total ' + string($elapsed_seconds) + 's';
+    }
+    else
+    {
+      $Message = $Message + ' | total unavailable';
+    }
+    if defined $clock_status and $clock_status == 'unverified'
+    {
+      $Message = $Message + ' | clock unverified';
+    }
+    if defined $detail
+    {
+      $Message = $Message + ' | ' + $detail;
+    }
+    if defined $invocation_id
+    {
+      $Message = $Message + ' | call ' + $invocation_id;
+    }
+    if $event == 'os_deploy_start'
+    {
+      $Message = $Message + ' | pool ' + $pool + ' | image ' + $image;
+    }
+    $Message = $Message + ' | UTC ' + string($utc) + ' | deploy ' + $deployment_id;
+  </Exec>
 </Input>
 
 <Route deployment_timing_papertrail>
