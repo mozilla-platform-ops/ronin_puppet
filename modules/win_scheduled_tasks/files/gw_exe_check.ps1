@@ -1,3 +1,18 @@
+$timingScript = 'D:\deployment-timing\Write-DeploymentTiming.ps1'
+
+function Write-DeploymentFunctionTiming {
+    param([string]$Name, [datetimeoffset]$StartedUtc, [guid]$InvocationId, [switch]$Start)
+
+    $event = if ($Start) { 'function_start' } else { 'function_end' }
+    $timestamp = if ($Start) { $StartedUtc } else { [datetimeoffset]::UtcNow }
+    try {
+        if (Test-Path -LiteralPath $timingScript -PathType Leaf -ErrorAction Stop) {
+            & $timingScript -Event $event -Timestamp $timestamp -FunctionInvocationId $InvocationId -FunctionName $Name -FunctionScript 'gw_exe_check.ps1' -FunctionStartedUtc $StartedUtc
+        }
+    }
+    catch { Write-Warning "Could not write function timing for '$Name': $($_.Exception.Message)" }
+}
+
 function Write-Log {
     param (
         [string] $message,
@@ -5,51 +20,73 @@ function Write-Log {
         [string] $source = 'MaintainSystem',
         [string] $logName = 'Application'
     )
-    if (!([Diagnostics.EventLog]::Exists($logName)) -or !([Diagnostics.EventLog]::SourceExists($source))) {
-        New-EventLog -LogName $logName -Source $source
+    $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionInvocationId = [guid]::NewGuid()
+    if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
+    try {
+        if (!([Diagnostics.EventLog]::Exists($logName)) -or !([Diagnostics.EventLog]::SourceExists($source))) {
+            New-EventLog -LogName $logName -Source $source
+        }
+        switch ($severity) {
+            'DEBUG' { $entryType = 'SuccessAudit'; $eventId = 2; break }
+            'WARN'  { $entryType = 'Warning';      $eventId = 3; break }
+            'ERROR' { $entryType = 'Error';        $eventId = 4; break }
+            default { $entryType = 'Information'; $eventId = 1; break }
+        }
+        Write-EventLog -LogName $logName -Source $source -EntryType $entryType -Category 0 -EventID $eventId -Message $message
+        if ([Environment]::UserInteractive) {
+            $fc = @{ 'Information' = 'White'; 'Error' = 'Red'; 'Warning' = 'DarkYellow'; 'SuccessAudit' = 'DarkGray' }[$entryType]
+            Write-Host -Object $message -ForegroundColor $fc
+        }
     }
-    switch ($severity) {
-        'DEBUG' { $entryType = 'SuccessAudit'; $eventId = 2; break }
-        'WARN'  { $entryType = 'Warning';      $eventId = 3; break }
-        'ERROR' { $entryType = 'Error';        $eventId = 4; break }
-        default { $entryType = 'Information'; $eventId = 1; break }
-    }
-    Write-EventLog -LogName $logName -Source $source -EntryType $entryType -Category 0 -EventID $eventId -Message $message
-    if ([Environment]::UserInteractive) {
-        $fc = @{ 'Information' = 'White'; 'Error' = 'Red'; 'Warning' = 'DarkYellow'; 'SuccessAudit' = 'DarkGray' }[$entryType]
-        Write-Host -Object $message -ForegroundColor $fc
+    finally {
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
     }
 }
 
 function Set-PXE {
     param ()
     begin {
+        $functionStartedUtc = [datetimeoffset]::UtcNow
+        $functionInvocationId = [guid]::NewGuid()
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
         Write-Log -message ('{0} :: begin - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
     }
     process {
-        $temp_dir = "$env:SystemDrive\temp\"
-        New-Item -ItemType Directory -Force -Path $temp_dir -ErrorAction SilentlyContinue
-        bcdedit /enum firmware > "$temp_dir\firmware.txt"
-        $fwbootmgr = Select-String -Path "$temp_dir\firmware.txt" -Pattern "{fwbootmgr}"
-        if (!$fwbootmgr) {
-            Write-Log -message ('{0} :: Device is configured for Legacy Boot. Exiting!' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
-            Exit 999
+        try {
+            $temp_dir = "$env:SystemDrive\temp\"
+            New-Item -ItemType Directory -Force -Path $temp_dir -ErrorAction SilentlyContinue
+            bcdedit /enum firmware > "$temp_dir\firmware.txt"
+            $fwbootmgr = Select-String -Path "$temp_dir\firmware.txt" -Pattern "{fwbootmgr}"
+            if (!$fwbootmgr) {
+                Write-Log -message ('{0} :: Device is configured for Legacy Boot. Exiting!' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
+                Exit 999
+            }
+            Try {
+                $FullLine = ((Get-Content "$temp_dir\firmware.txt" | Select-String "IPV4|EFI Network" -Context 1 -ErrorAction Stop).Context.PreContext)[0]
+                $GUID = '{' + $FullLine.Split('{')[1]
+                bcdedit /set "{fwbootmgr}" bootsequence "$GUID"
+                Write-Log -message ('{0} :: Device will PXE boot. Restarting' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
+                Restart-Computer -Force
+                Exit
+            }
+            Catch {
+                Write-Log -message ('{0} :: Unable to set next boot to PXE. Exiting!' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
+                Exit 888
+            }
         }
-        Try {
-            $FullLine = ((Get-Content "$temp_dir\firmware.txt" | Select-String "IPV4|EFI Network" -Context 1 -ErrorAction Stop).Context.PreContext)[0]
-            $GUID = '{' + $FullLine.Split('{')[1]
-            bcdedit /set "{fwbootmgr}" bootsequence "$GUID"
-            Write-Log -message ('{0} :: Device will PXE boot. Restarting' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
-            Restart-Computer -Force
-            Exit
-        }
-        Catch {
-            Write-Log -message ('{0} :: Unable to set next boot to PXE. Exiting!' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
-            Exit 888
+        catch {
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            throw
         }
     }
     end {
-        Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
+        try {
+            Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
+        }
+        finally {
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        }
     }
 }
 
@@ -58,25 +95,33 @@ function Register-FailureAndMaybePXE {
         [string] $regName
     )
 
-    $regPath = "HKLM:\SOFTWARE\Mozilla\Ronin\GW_check_failures"
-    if (!(Test-Path $regPath)) {
-        New-Item -Path $regPath -Force | Out-Null
-    }
-    $currentValue = 0
+    $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionInvocationId = [guid]::NewGuid()
+    if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
-        $currentValue = (Get-ItemProperty -Path $regPath -Name $regName -ErrorAction Stop).$regName
-    } catch {
+        $regPath = "HKLM:\SOFTWARE\Mozilla\Ronin\GW_check_failures"
+        if (!(Test-Path $regPath)) {
+            New-Item -Path $regPath -Force | Out-Null
+        }
         $currentValue = 0
+        try {
+            $currentValue = (Get-ItemProperty -Path $regPath -Name $regName -ErrorAction Stop).$regName
+        } catch {
+            $currentValue = 0
+        }
+        if ($currentValue -eq 1) {
+            Write-Log -message "$regName failure occurred again. Initiating PXE boot." -severity 'ERROR'
+            Set-PXE
+            exit
+        } else {
+            Write-Log -message "$regName failure detected. Rebooting system (1st failure)." -severity 'ERROR'
+            Set-ItemProperty -Path $regPath -Name $regName -Value 1 -Force
+            Restart-Computer -Force
+            Exit
+        }
     }
-    if ($currentValue -eq 1) {
-        Write-Log -message "$regName failure occurred again. Initiating PXE boot." -severity 'ERROR'
-        Set-PXE
-        exit
-    } else {
-        Write-Log -message "$regName failure detected. Rebooting system (1st failure)." -severity 'ERROR'
-        Set-ItemProperty -Path $regPath -Name $regName -Value 1 -Force
-        Restart-Computer -Force
-        Exit
+    finally {
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
     }
 }
 
@@ -134,7 +179,6 @@ if (-not $process) {
     Register-FailureAndMaybePXE -regName 'process_failed'
 }
 
-$timingScript = 'D:\deployment-timing\Write-DeploymentTiming.ps1'
 if (Test-Path -LiteralPath $timingScript -PathType Leaf) {
     try {
         $runner = Get-Process -Name start-worker -ErrorAction SilentlyContinue |
