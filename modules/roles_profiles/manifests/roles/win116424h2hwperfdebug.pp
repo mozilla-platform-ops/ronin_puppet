@@ -34,6 +34,6 @@ class roles_profiles::roles::win116424h2hwperfdebug {
   include roles_profiles::profiles::windows_datacenter_administrator
   include roles_profiles::profiles::google_chrome
   class { 'roles_profiles::profiles::windows_worker_runner':
-    generic_worker_version => '110.0.0',
+    generic_worker_version => '112.0.0',
   }
 }
