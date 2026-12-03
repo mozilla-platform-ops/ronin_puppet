@@ -43,16 +43,33 @@ bundle exec kitchen test windows-win11-64-25h2
 The existing Azure credentials, `KITCHEN_ADMIN_PASSWORD`, and `RONIN_REF` are
 also required. The Windows GitHub Actions workflow sets these values.
 
-Tests read expected settings with `puppet lookup` through `Get-HieraValue`.
-The command uses `C:/ronin_puppet/hiera.yaml`, from the `RONIN_REF` checkout used
-for provisioning, and the selected role's `custom_win_role` fact. Tests specify
-the Hiera keys and fallback keys used by their Puppet profiles. Shared checks
-run once per VM; role conditions select the remaining checks.
+Tests read the installed Puppet role from the Ronin registry key. If you set
+`PUPPET_ROLE`, it must match the installed role. `Get-HieraValue` uses the same
+role-specific Hiera keys and fallbacks as the Puppet profiles.
+
+For an existing 24H2 hardware worker (`win116424h2hw*`), use an SSH Kitchen
+configuration with a no-op provisioner and the same Pester verifier. Do not use
+the Azure provisioner on an existing worker. Use its actual pool ID for
+`WORKER_POOL_ID`. The tests use `C:/ronin` on hardware and `C:/ronin_puppet` in
+Azure CI. Azure-only assertions are not used on hardware.
+
+The hardware assertions live in the corresponding program, service, scheduled task,
+driver, file, and system suites. `Programs.Tests.ps1` checks targeted AppX packages
+for existing and new users; `Services.Tests.ps1` checks AppXSvc itself. Ref roles require the Intel Graphics Software service
+to be absent. Other hardware roles check for the service when the installer is
+staged or required. NUC13 roles also check staged BIOS files and the latest
+retained BIOS apply outcome. This does not read or change firmware settings.
+Run hardware Pester checks after Puppet, before starting worker-runner. The service
+must be installed; no task user needs to be signed in. After startup, verify separately
+that this worker claims and completes a Taskcluster smoke task.
 
 Pester 6.2 loads `Pester.BeforeContainer.ps1` automatically for each test file.
 It supplies shared settings during discovery and execution. Tests do not need
 to import a settings file. `Run.RepoRoot` is set to the verifier directory so
 this also works in Kitchen's copied suite, which has no Git checkout.
+Use discovery for role selection and test data. Pass discovery data to tests
+with `-ForEach`. Inspect the resources under test in `BeforeAll` or `It`.
+Give independent checks separate `It` blocks so one failure does not hide another.
 
 The verifier installs Pester on the test VM and runs PowerShell there. It returns
 JUnit XML and the generated command script to `test-results/<instance>/`,

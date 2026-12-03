@@ -8,7 +8,7 @@ Describe 'Programs' -Tag IntegrationTests {
         ) -ErrorAction SilentlyContinue
     }
 
-    Context 'Azure VM Agent' {
+    Context 'Azure VM Agent' -Skip:(-not $Azure) {
         It 'has the configured Azure VM Agent' {
             $agent = $Software | Where-Object DisplayName -Like 'Windows Azure VM Agent*' | Select-Object -First 1
             $agent.DisplayVersion | Should-BeString ((Get-HieraValue 'windows.azure.vm_agent.version').Split('_')[0])
@@ -118,7 +118,8 @@ Describe 'Programs' -Tag IntegrationTests {
                 # ARM binaries write startup diagnostics to stderr. Redirect before PowerShell 5.1 sees them.
                 $version = cmd.exe /c "`"$_`" --short-version 2>nul"
                 $LASTEXITCODE | Should-Be 0
-                $version | Should-BeString (Get-HieraValue 'win-worker.variant.taskcluster.version', 'windows.taskcluster.version')
+                $defaultKey = if ($Hardware) { 'windows.taskcluster.hw_version' } else { 'windows.taskcluster.version' }
+                $version | Should-BeString (Get-HieraValue 'win-worker.variant.taskcluster.version', $defaultKey)
             }
         }
     }
@@ -206,6 +207,36 @@ Describe 'Programs' -Tag IntegrationTests {
         ) {
             ($Software | Where-Object DisplayName -EQ $_ | Select-Object -First 1).DisplayVersion |
                 Should-BeString '10.1.22621.5040'
+        }
+    }
+
+    Context 'Hardware AppX removal' -Skip:(-not $DeployedHardware) {
+        BeforeAll {
+            # Read the deployed policy without executing the removal script on a live worker.
+            $path = 'C:\ronin\modules\win_disable_services\files\appxpackages\win_uninstall_appx_packages.ps1'
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $path -ErrorAction Stop).ProviderPath, [ref]$null, [ref]$errors)
+            if ($errors.Count) { throw "Cannot parse AppX removal policy: $errors" }
+            $isRemovalPolicy = {
+                param($node)
+                $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+                $node.Left.Extent.Text -eq '$Script:AppxRemovalKeys'
+            }
+            $policy = $ast.Find($isRemovalPolicy, $true)
+            $keys = @($policy.Right.Expression.SafeGetValue().Keys)
+            if (-not $keys.Count) { throw 'Empty AppX removal policy' }
+        }
+
+        It 'has no targeted packages provisioned for new users' {
+            $names = @(Get-AppxProvisionedPackage -Online -ErrorAction Stop | Select-Object -ExpandProperty PackageName)
+            $remaining = foreach ($key in $keys) { $names -like "*$key*" }
+            ($remaining -join ', ') | Should-BeEmptyString
+        }
+
+        It 'has no targeted packages installed for any user' {
+            $names = @(Get-AppxPackage -AllUsers -ErrorAction Stop | Select-Object -ExpandProperty PackageFullName)
+            $remaining = foreach ($key in $keys) { $names -like "*$key*" }
+            ($remaining -join ', ') | Should-BeEmptyString
         }
     }
 }
