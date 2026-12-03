@@ -9,6 +9,8 @@ class roles_profiles::profiles::hardware_observability {
             server    => lookup('windows.datacenter.marlin.ip'),
             server_pw => lookup('marlin_pw')
         }
+        Service['nscp'] -> Service <| title == 'nxlog' |>
+
         class { win_fleetbench::init:
             version      => lookup('windows.fleetbench.version'),
             download_url => lookup('windows.fleetbench.download_url'),

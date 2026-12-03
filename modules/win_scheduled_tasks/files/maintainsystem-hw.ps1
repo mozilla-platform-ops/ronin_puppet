@@ -343,6 +343,36 @@ function Remove-OldTaskDirectories {
     }
 }
 
+$timingScript = 'D:\deployment-timing\Write-DeploymentTiming.ps1'
+
+function Update-WorkerStartupTiming {
+    if (-not (Test-Path -LiteralPath $timingScript -PathType Leaf)) { return }
+    try {
+        $timeline = Get-ChildItem -LiteralPath 'D:\deployment-timing' -Filter '*.jsonl' -File -ErrorAction Stop | Select-Object -First 1
+        if (-not $timeline -or (Select-String -LiteralPath $timeline.FullName -SimpleMatch '"event":"generic_worker_start"' -Quiet -ErrorAction Stop)) { return }
+
+        # The watchdog also checks for a running worker if startup takes longer.
+        $runner = $null
+        for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            if (-not $runner) {
+                $runner = Get-Process -Name start-worker -ErrorAction SilentlyContinue |
+                    Where-Object Path -eq "$env:SystemDrive\worker-runner\start-worker.exe" | Select-Object -First 1
+                if ($runner) {
+                    & $timingScript -Event worker_runner_start -Timestamp $runner.StartTime -Since bootstrap_end
+                }
+            }
+            $worker = Get-Process -Name generic-worker -ErrorAction SilentlyContinue |
+                Where-Object Path -eq "$env:SystemDrive\generic-worker\generic-worker.exe" | Select-Object -First 1
+            if ($worker) {
+                & $timingScript -Event generic_worker_start -Timestamp $worker.StartTime -Since worker_runner_start
+                return
+            }
+            Start-Sleep -Seconds 1
+        }
+    }
+    catch { Write-Warning "Could not observe worker startup timing: $($_.Exception.Message)" }
+}
+
 function StartWorkerRunner {
     param (
     )
@@ -367,6 +397,7 @@ function StartWorkerRunner {
         }
         Start-Service -Name worker-runner
         [Environment]::SetEnvironmentVariable('gw_initiated', 'true', 'Machine')
+        Update-WorkerStartupTiming
     }
     end {
         Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
@@ -709,15 +740,25 @@ function Invoke-FleetbenchCheck {
             # scope (registry) so the separately-scheduled gw_exe_check process reads it live.
             [Environment]::SetEnvironmentVariable('MOZ_FLEETBENCH_RUNNING', (Get-Date).ToUniversalTime().ToString('o'), 'Machine')
             Write-Log -message ('{0} :: MOZ_FLEETBENCH_RUNNING set (machine)' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
+            $benchmarkExit = $null
             try {
+                if (Test-Path -LiteralPath $timingScript -PathType Leaf) {
+                    & $timingScript -Event fleetbench_start
+                }
                 $json = & $exePath cpu --mode $Mode --duration $Duration --json 2>$null | Out-String
+                $benchmarkExit = $LASTEXITCODE
             }
             finally {
+                $benchmarkEnd = [datetimeoffset]::UtcNow
                 [Environment]::SetEnvironmentVariable('MOZ_FLEETBENCH_RUNNING', $null, 'Machine')
                 Write-Log -message ('{0} :: MOZ_FLEETBENCH_RUNNING cleared (machine)' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
+                if (Test-Path -LiteralPath $timingScript -PathType Leaf) {
+                    $detail = if ($null -eq $benchmarkExit) { 'interrupted' } else { "exit=$benchmarkExit" }
+                    & $timingScript -Event fleetbench_end -Timestamp $benchmarkEnd -Since fleetbench_start -Detail $detail
+                }
             }
-            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($json)) {
-                Write-Log -message ('{0} :: fleetbench run failed (exit {1}).' -f $($MyInvocation.MyCommand.Name), $LASTEXITCODE) -severity 'ERROR'
+            if ($benchmarkExit -ne 0 -or [string]::IsNullOrWhiteSpace($json)) {
+                Write-Log -message ('{0} :: fleetbench run failed (exit {1}).' -f $($MyInvocation.MyCommand.Name), $benchmarkExit) -severity 'ERROR'
                 return
             }
 

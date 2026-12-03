@@ -134,6 +134,22 @@ if (-not $process) {
     Register-FailureAndMaybePXE -regName 'process_failed'
 }
 
+$timingScript = 'D:\deployment-timing\Write-DeploymentTiming.ps1'
+if (Test-Path -LiteralPath $timingScript -PathType Leaf) {
+    try {
+        $runner = Get-Process -Name start-worker -ErrorAction SilentlyContinue |
+            Where-Object Path -eq "$env:SystemDrive\worker-runner\start-worker.exe" | Select-Object -First 1
+        if ($runner) {
+            & $timingScript -Event worker_runner_start -Timestamp $runner.StartTime -Since bootstrap_end
+        }
+        $worker = $process | Where-Object Path -eq "$env:SystemDrive\generic-worker\generic-worker.exe" | Select-Object -First 1
+        if ($worker) {
+            & $timingScript -Event generic_worker_start -Timestamp $worker.StartTime -Since worker_runner_start
+        }
+    }
+    catch { Write-Warning "Could not observe worker startup timing: $($_.Exception.Message)" }
+}
+
 # Success path – clear failure flags
 Write-Log -message "Generic-worker process is up and running." -severity 'DEBUG'
 $regPath = "HKLM:\SOFTWARE\Mozilla\Ronin\GW_check_failures"

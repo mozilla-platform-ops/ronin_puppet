@@ -1,0 +1,12 @@
+<%- | String $aggregator | -%>
+<Input deployment_timing>
+  Module im_file
+  File 'D:/deployment-timing/*.jsonl'
+  SavePos TRUE
+  ReadFromLast FALSE
+  Exec $SourceName = 'DeployTiming'; $Message = $raw_event;
+</Input>
+
+<Route deployment_timing_papertrail>
+  Path deployment_timing => <%= $aggregator %>
+</Route>
