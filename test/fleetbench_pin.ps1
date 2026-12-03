@@ -7,7 +7,16 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile($source, [ref]$
 if ($errors.Count) { throw $errors[0] }
 $check = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Invoke-FleetbenchCheck' }, $true)
 if (-not $check) { throw 'Invoke-FleetbenchCheck not found' }
-Invoke-Expression $check.Extent.Text
+Invoke-Expression ($check.Extent.Text.Replace('& $exePath cpu --mode $Mode --duration $Duration --json', 'Invoke-TestCollector').Replace("'Machine'", "'Process'"))
+
+function Invoke-TestCollector {
+    $script:runs++
+    $global:LASTEXITCODE = 0
+    '{}'
+}
+function Get-FleetbenchMetrics { [pscustomobject]@{ Ok = $false } }
+function Write-FleetbenchStatus {}
+
 
 function Write-Log { param($message, $severity) $script:messages += $message }
 function Get-ItemProperty {
@@ -21,6 +30,7 @@ function Get-ItemProperty {
 
 $dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 try {
+    $timingScript = Join-Path $dir 'absent-timing-writer.ps1'
     $results = Join-Path $dir 'results'
     New-Item -ItemType Directory -Path $results -Force | Out-Null
     $binary = Join-Path $dir 'fleetbench-0.4.6.exe'
@@ -49,6 +59,16 @@ try {
         Invoke-FleetbenchCheck -InstallDir $dir -ResultsDir $results
         if (-not ($script:messages -match 'last benchmark')) { throw "Non-alpha benchmark was disabled: $pool" }
     }
+
+    $script:runs = 0
+    $recent = Get-Item -LiteralPath (Join-Path $results 'recent_cpu.json')
+    $recent.LastWriteTimeUtc = [datetime]::UtcNow.AddHours(-71)
+    Invoke-FleetbenchCheck -InstallDir $dir -ResultsDir $results
+    if ($script:runs -ne 0) { throw 'Fleetbench ran with a result younger than 72 hours.' }
+    $recent.LastWriteTimeUtc = [datetime]::UtcNow.AddHours(-73)
+    Invoke-FleetbenchCheck -InstallDir $dir -ResultsDir $results
+    Invoke-FleetbenchCheck -InstallDir $dir -ResultsDir $results
+    if ($script:runs -ne 1) { throw "An expired result did not trigger exactly one new benchmark (runs=$script:runs). $script:messages" }
 
     Set-Content -LiteralPath $binary -Value 'tampered collector'
     $script:messages = @()

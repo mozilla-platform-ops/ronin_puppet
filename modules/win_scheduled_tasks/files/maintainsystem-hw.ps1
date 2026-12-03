@@ -12,6 +12,7 @@ function Write-Log {
         [string] $logName = 'Application'
     )
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -47,13 +48,14 @@ function Write-Log {
         }
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
 function Run-MaintainSystem {
     begin {
         $functionStartedUtc = [datetimeoffset]::UtcNow
+        $functionTimer = [Diagnostics.Stopwatch]::StartNew()
         $functionInvocationId = [guid]::NewGuid()
         if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
         Write-Log -message ('{0} :: begin - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
@@ -64,7 +66,7 @@ function Run-MaintainSystem {
             Get-ChildItem "$env:systemdrive\logs\old" -Recurse -File | Where-Object CreationTime -lt  (Get-Date).AddDays(-7)  | Remove-Item -Force
         }
         catch {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
             throw
         }
     }
@@ -73,7 +75,7 @@ function Run-MaintainSystem {
             Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
         }
         finally {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
         }
     }
 }
@@ -84,6 +86,7 @@ function Invoke-DownloadWithRetryGithub {
         [string] $PAT
     )
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -130,7 +133,7 @@ function Invoke-DownloadWithRetryGithub {
         return $Path
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -142,6 +145,7 @@ function CompareConfigBasic {
 
     begin {
         $functionStartedUtc = [datetimeoffset]::UtcNow
+        $functionTimer = [Diagnostics.Stopwatch]::StartNew()
         $functionInvocationId = [guid]::NewGuid()
         if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
         Write-Log -message ('{0} :: begin - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
@@ -330,7 +334,7 @@ function CompareConfigBasic {
             Write-Log -message ('{0} :: Configuration is correct. No reboot required.' -f $MyInvocation.MyCommand.Name) -severity 'INFO'
         }
         catch {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
             throw
         }
     }
@@ -340,7 +344,7 @@ function CompareConfigBasic {
             Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
         }
         finally {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
         }
     }
 }
@@ -351,6 +355,7 @@ function Remove-OldTaskDirectories {
     )
     begin {
         $functionStartedUtc = [datetimeoffset]::UtcNow
+        $functionTimer = [Diagnostics.Stopwatch]::StartNew()
         $functionInvocationId = [guid]::NewGuid()
         if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
         Write-Log -message ('{0} :: begin - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
@@ -383,7 +388,7 @@ function Remove-OldTaskDirectories {
             }
         }
         catch {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
             throw
         }
     }
@@ -392,7 +397,7 @@ function Remove-OldTaskDirectories {
             Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
         }
         finally {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
         }
     }
 }
@@ -400,13 +405,13 @@ function Remove-OldTaskDirectories {
 $timingScript = 'D:\deployment-timing\Write-DeploymentTiming.ps1'
 
 function Write-DeploymentFunctionTiming {
-    param([string]$Name, [datetimeoffset]$StartedUtc, [guid]$InvocationId, [switch]$Start)
+    param([string]$Name, [datetimeoffset]$StartedUtc, [guid]$InvocationId, [switch]$Start, [Nullable[double]]$DurationSeconds)
 
     $event = if ($Start) { 'function_start' } else { 'function_end' }
     $timestamp = if ($Start) { $StartedUtc } else { [datetimeoffset]::UtcNow }
     try {
         if (Test-Path -LiteralPath $timingScript -PathType Leaf -ErrorAction Stop) {
-            & $timingScript -Event $event -Timestamp $timestamp -FunctionInvocationId $InvocationId -FunctionName $Name -FunctionScript 'maintainsystem-hw.ps1' -FunctionStartedUtc $StartedUtc
+            & $timingScript -Event $event -Timestamp $timestamp -FunctionInvocationId $InvocationId -FunctionName $Name -FunctionScript 'maintainsystem-hw.ps1' -FunctionStartedUtc $StartedUtc -DurationSeconds $DurationSeconds
         }
     }
     catch { Write-Warning "Could not write function timing for '$Name': $($_.Exception.Message)" }
@@ -445,6 +450,7 @@ function StartWorkerRunner {
     )
     begin {
         $functionStartedUtc = [datetimeoffset]::UtcNow
+        $functionTimer = [Diagnostics.Stopwatch]::StartNew()
         $functionInvocationId = [guid]::NewGuid()
         if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
         Write-Log -message ('{0} :: begin - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
@@ -470,7 +476,7 @@ function StartWorkerRunner {
             [Environment]::SetEnvironmentVariable('gw_initiated', 'true', 'Machine')
         }
         catch {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
             throw
         }
     }
@@ -479,7 +485,7 @@ function StartWorkerRunner {
             Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
         }
         finally {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
         }
     }
 }
@@ -491,13 +497,14 @@ function Get-LoggedInUser {
     )
 
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
         @(((query user) -replace '\s{20,39}', ',,') -replace '\s{2,}', ',' | ConvertFrom-Csv)
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -506,6 +513,7 @@ function Set-PXE {
     )
     begin {
         $functionStartedUtc = [datetimeoffset]::UtcNow
+        $functionTimer = [Diagnostics.Stopwatch]::StartNew()
         $functionInvocationId = [guid]::NewGuid()
         if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
         Write-Log -message ('{0} :: begin - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
@@ -542,7 +550,7 @@ function Set-PXE {
             }
         }
         catch {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
             throw
         }
     }
@@ -551,7 +559,7 @@ function Set-PXE {
             Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
         }
         finally {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
         }
     }
 }
@@ -564,6 +572,7 @@ function Test-ConnectionUntilOnline {
     )
 
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -585,7 +594,7 @@ function Test-ConnectionUntilOnline {
         throw "Connection timeout."
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 function Wait-ForUserInitReady {
@@ -596,6 +605,7 @@ function Wait-ForUserInitReady {
     )
 
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -628,7 +638,7 @@ function Wait-ForUserInitReady {
         return $false
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -639,6 +649,7 @@ function Get-FleetbenchMetrics {
         [Parameter(Mandatory)] [string] $Json
     )
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -668,7 +679,7 @@ function Get-FleetbenchMetrics {
         }
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -682,6 +693,7 @@ function Get-FleetbenchHardwareBaseline {
         [Parameter(Mandatory)] [string] $BaselinePath
     )
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -701,7 +713,7 @@ function Get-FleetbenchHardwareBaseline {
         return $null
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -712,6 +724,7 @@ function Get-FleetbenchVerdict {
         [Parameter(Mandatory)] $Thresholds
     )
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -730,7 +743,7 @@ function Get-FleetbenchVerdict {
         return 'MARGINAL'
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -749,6 +762,7 @@ function Get-FleetbenchVariance {
     # cpu envelopes (`<ts>_<host>_cpu.json`) so siblings like fleetbench_status.json /
     # defender_status.json that share this dir are not picked up as a "first run."
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -782,7 +796,7 @@ function Get-FleetbenchVariance {
         }
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -794,6 +808,7 @@ function Write-FleetbenchStatus {
         [Parameter(Mandatory)] $Status
     )
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -805,7 +820,7 @@ function Write-FleetbenchStatus {
         }
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -820,8 +835,8 @@ function Invoke-FleetbenchCheck {
     # per $IntervalHours. Paths match the win_fleetbench module (windows.fleetbench.*).
     param (
         [string] $Model        = '',
-        [string] $InstallDir   = 'C:\fleetbench',
-        [string] $ResultsDir   = 'C:\fleetbench\results',
+        [string] $InstallDir   = 'D:\fleetbench',
+        [string] $ResultsDir   = 'D:\fleetbench\results',
         # Baselines are installed alongside the collector by the win_fleetbench module.
         [string] $BaselinePath = $(Join-Path $InstallDir 'fleetbench_baselines.json'),
         [int]    $IntervalHours = 72,       # production: run at most once per 72h (every 3 days).
@@ -834,6 +849,7 @@ function Invoke-FleetbenchCheck {
     )
     begin {
         $functionStartedUtc = [datetimeoffset]::UtcNow
+        $functionTimer = [Diagnostics.Stopwatch]::StartNew()
         $functionInvocationId = [guid]::NewGuid()
         if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
         Write-Log -message ('{0} :: begin - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
@@ -874,11 +890,11 @@ function Invoke-FleetbenchCheck {
                 # Write-FleetbenchStatus share this dir with `*_status.json` siblings that must
                 # not be mistaken for a prior benchmark run.
                 $newest = Get-ChildItem -Path (Join-Path $ResultsDir '*_cpu.json') -ErrorAction SilentlyContinue |
-                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                    Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
                 if ($newest) {
                     $ageHours = ((Get-Date).ToUniversalTime() - $newest.LastWriteTimeUtc).TotalHours
-                    if ($ageHours -lt $IntervalHours) {
-                        Write-Log -message ('{0} :: last benchmark {1:N1}h ago (< {2}h); skipping.' -f $($MyInvocation.MyCommand.Name), $ageHours, $IntervalHours) -severity 'INFO'
+                    if ($ageHours -le $IntervalHours) {
+                        Write-Log -message ('{0} :: last benchmark {1:N1}h ago (<= {2}h); skipping.' -f $($MyInvocation.MyCommand.Name), $ageHours, $IntervalHours) -severity 'INFO'
                         return
                     }
                 }
@@ -902,20 +918,23 @@ function Invoke-FleetbenchCheck {
                 [Environment]::SetEnvironmentVariable('MOZ_FLEETBENCH_RUNNING', (Get-Date).ToUniversalTime().ToString('o'), 'Machine')
                 Write-Log -message ('{0} :: MOZ_FLEETBENCH_RUNNING set (machine)' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
                 $benchmarkExit = $null
+                $benchmarkTimer = $null
                 try {
                     if (Test-Path -LiteralPath $timingScript -PathType Leaf) {
                         & $timingScript -Event fleetbench_start
                     }
+                    $benchmarkTimer = [Diagnostics.Stopwatch]::StartNew()
                     $json = & $exePath cpu --mode $Mode --duration $Duration --json 2>$null | Out-String
                     $benchmarkExit = $LASTEXITCODE
                 }
                 finally {
                     $benchmarkEnd = [datetimeoffset]::UtcNow
+                    $benchmarkDuration = if ($benchmarkTimer) { $benchmarkTimer.Elapsed.TotalSeconds }
                     [Environment]::SetEnvironmentVariable('MOZ_FLEETBENCH_RUNNING', $null, 'Machine')
                     Write-Log -message ('{0} :: MOZ_FLEETBENCH_RUNNING cleared (machine)' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
                     if (Test-Path -LiteralPath $timingScript -PathType Leaf) {
                         $detail = if ($null -eq $benchmarkExit) { 'interrupted' } else { "exit=$benchmarkExit" }
-                        & $timingScript -Event fleetbench_end -Timestamp $benchmarkEnd -Since fleetbench_start -Detail $detail
+                        & $timingScript -Event fleetbench_end -Timestamp $benchmarkEnd -Since fleetbench_start -Detail $detail -DurationSeconds $benchmarkDuration
                     }
                 }
                 if ($benchmarkExit -ne 0 -or [string]::IsNullOrWhiteSpace($json)) {
@@ -923,7 +942,9 @@ function Invoke-FleetbenchCheck {
                     return
                 }
 
-                $json | Out-File -FilePath $outFile -Encoding utf8
+                # Only a complete envelope may satisfy the 72-hour cadence check.
+                $json | Out-File -FilePath "$outFile.partial" -Encoding utf8 -ErrorAction Stop
+                Move-Item -LiteralPath "$outFile.partial" -Destination $outFile -Force -ErrorAction Stop
                 Write-Log -message ('{0} :: result saved to {1}' -f $($MyInvocation.MyCommand.Name), $outFile) -severity 'INFO'
 
                 # ---- Evaluation ----
@@ -990,7 +1011,7 @@ function Invoke-FleetbenchCheck {
             }
         }
         catch {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
             throw
         }
     }
@@ -999,7 +1020,7 @@ function Invoke-FleetbenchCheck {
             Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
         }
         finally {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
         }
     }
 }
@@ -1011,6 +1032,7 @@ function Write-DefenderStatus {
         [Parameter(Mandatory)] $Status
     )
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -1022,7 +1044,7 @@ function Write-DefenderStatus {
         }
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -1043,12 +1065,13 @@ function Invoke-DefenderRealtimeGuard {
     # still running under Tamper, reboots ONCE (boot-loop guarded) so the node comes up
     # clean before any CI task runs. Writes defender_status.json for Marlin/Grafana.
     param (
-        [string] $StatusDir   = 'C:\fleetbench\results',  # dir NSClient++ already reads
+        [string] $StatusDir   = 'D:\fleetbench\results',  # dir NSClient++ already reads
         [int]    $MaxReboots  = 1,                         # max reboots per restore event
         [int]    $CooldownMin = 60                         # suppress re-reboot within this window
     )
     begin {
         $functionStartedUtc = [datetimeoffset]::UtcNow
+        $functionTimer = [Diagnostics.Stopwatch]::StartNew()
         $functionInvocationId = [guid]::NewGuid()
         if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
         Write-Log -message ('{0} :: begin - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
@@ -1184,7 +1207,7 @@ function Invoke-DefenderRealtimeGuard {
             }
         }
         catch {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
             throw
         }
     }
@@ -1193,7 +1216,7 @@ function Invoke-DefenderRealtimeGuard {
             Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
         }
         finally {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
         }
     }
 }

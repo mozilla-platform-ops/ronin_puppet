@@ -1,13 +1,13 @@
 $timingScript = 'D:\deployment-timing\Write-DeploymentTiming.ps1'
 
 function Write-DeploymentFunctionTiming {
-    param([string]$Name, [datetimeoffset]$StartedUtc, [guid]$InvocationId, [switch]$Start)
+    param([string]$Name, [datetimeoffset]$StartedUtc, [guid]$InvocationId, [switch]$Start, [Nullable[double]]$DurationSeconds)
 
     $event = if ($Start) { 'function_start' } else { 'function_end' }
     $timestamp = if ($Start) { $StartedUtc } else { [datetimeoffset]::UtcNow }
     try {
         if (Test-Path -LiteralPath $timingScript -PathType Leaf -ErrorAction Stop) {
-            & $timingScript -Event $event -Timestamp $timestamp -FunctionInvocationId $InvocationId -FunctionName $Name -FunctionScript 'gw_exe_check.ps1' -FunctionStartedUtc $StartedUtc
+            & $timingScript -Event $event -Timestamp $timestamp -FunctionInvocationId $InvocationId -FunctionName $Name -FunctionScript 'gw_exe_check.ps1' -FunctionStartedUtc $StartedUtc -DurationSeconds $DurationSeconds
         }
     }
     catch { Write-Warning "Could not write function timing for '$Name': $($_.Exception.Message)" }
@@ -21,6 +21,7 @@ function Write-Log {
         [string] $logName = 'Application'
     )
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -40,7 +41,7 @@ function Write-Log {
         }
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -48,6 +49,7 @@ function Set-PXE {
     param ()
     begin {
         $functionStartedUtc = [datetimeoffset]::UtcNow
+        $functionTimer = [Diagnostics.Stopwatch]::StartNew()
         $functionInvocationId = [guid]::NewGuid()
         if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
         Write-Log -message ('{0} :: begin - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
@@ -76,7 +78,7 @@ function Set-PXE {
             }
         }
         catch {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
             throw
         }
     }
@@ -85,7 +87,7 @@ function Set-PXE {
             Write-Log -message ('{0} :: end - {1:o}' -f $($MyInvocation.MyCommand.Name), (Get-Date).ToUniversalTime()) -severity 'DEBUG'
         }
         finally {
-            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+            if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
         }
     }
 }
@@ -96,6 +98,7 @@ function Register-FailureAndMaybePXE {
     )
 
     $functionStartedUtc = [datetimeoffset]::UtcNow
+    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
     $functionInvocationId = [guid]::NewGuid()
     if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
     try {
@@ -121,7 +124,7 @@ function Register-FailureAndMaybePXE {
         }
     }
     finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId }
+        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
