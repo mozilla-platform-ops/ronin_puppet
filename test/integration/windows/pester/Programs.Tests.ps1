@@ -217,11 +217,12 @@ Describe 'Programs' -Tag IntegrationTests {
             $errors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $path -ErrorAction Stop).ProviderPath, [ref]$null, [ref]$errors)
             if ($errors.Count) { throw "Cannot parse AppX removal policy: $errors" }
-            $policy = $ast.Find({
+            $isRemovalPolicy = {
                 param($node)
                 $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
-                    $node.Left.Extent.Text -eq '$Script:AppxRemovalKeys'
-            }, $true)
+                $node.Left.Extent.Text -eq '$Script:AppxRemovalKeys'
+            }
+            $policy = $ast.Find($isRemovalPolicy, $true)
             $keys = @($policy.Right.Expression.SafeGetValue().Keys)
             if (-not $keys.Count) { throw 'Empty AppX removal policy' }
         }
