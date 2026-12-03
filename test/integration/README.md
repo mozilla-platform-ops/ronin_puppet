@@ -53,8 +53,9 @@ the Azure provisioner on an existing worker. Use its actual pool ID for
 `WORKER_POOL_ID`. The tests use `C:/ronin` on hardware and `C:/ronin_puppet` in
 Azure CI. Azure-only assertions are not used on hardware.
 
-`Hardware.Tests.ps1` checks AppXSvc, its startup task, and the Intel display
-driver on deployed NUCs. Ref roles require the Intel Graphics Software service
+The hardware assertions live in the corresponding program, service, scheduled task,
+driver, file, and system suites. `Programs.Tests.ps1` checks targeted AppX packages
+for existing and new users; `Services.Tests.ps1` checks AppXSvc itself. Ref roles require the Intel Graphics Software service
 to be absent. Other hardware roles check for the service when the installer is
 staged or required. NUC13 roles also check staged BIOS files and the latest
 retained BIOS apply outcome. This does not read or change firmware settings.

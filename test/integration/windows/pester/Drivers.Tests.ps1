@@ -64,4 +64,14 @@ Describe 'Drivers' -Tag IntegrationTests {
             }
         }
     }
+
+    Context 'Intel display' -Skip:(-not $DeployedHardware) {
+        It 'uses a working Intel display controller' {
+            $controller = Get-CimInstance -ClassName Win32_VideoController |
+                Where-Object { $_.PNPDeviceID -like 'PCI\VEN_8086&*' -and $_.Name -like 'Intel*' } |
+                Select-Object -First 1
+            $controller | Should-NotBeNull -Because 'Microsoft Basic Display Adapter is not the Intel driver'
+            $controller.ConfigManagerErrorCode | Should-Be 0
+        }
+    }
 }

@@ -118,4 +118,19 @@ Describe 'Files' -Tag IntegrationTests {
             It 'has the NVMe disk setup script' { Test-Path "$Ronin\configure_nvme_disk.ps1" | Should-BeTrue }
         }
     }
+
+    Context 'NUC13 BIOS files' -Skip:(-not $DeployedHardware -or $ReferenceWorker) {
+        BeforeAll {
+            $managementScripts = Join-Path $env:SystemDrive 'management_scripts'
+        }
+
+        It 'stages <_> for BIOS provisioning' -ForEach @('iSetupCfgWin64.exe', 'amigendrv64.sys', 'apply_bios_nuc13.ps1') {
+            Test-Path -LiteralPath (Join-Path $managementScripts $_) -PathType Leaf | Should-BeTrue
+        }
+
+        It 'stages the configured BIOS export' {
+            $date = Get-HieraValue 'windows.bios.NUC13.date'
+            Test-Path -LiteralPath (Join-Path $managementScripts "${date}_nuc_bios.txt") -PathType Leaf | Should-BeTrue
+        }
+    }
 }

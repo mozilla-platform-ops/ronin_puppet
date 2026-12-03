@@ -7,6 +7,8 @@ $windowsSetup = {
     }
     $env:FACTER_custom_win_role = $Role
     $Hardware = $Role -like 'win116424h2hw*'
+    $DeployedHardware = $Hardware -and $Role -ne 'win116424h2hwbake'
+    $ReferenceWorker = $Role -in 'win116424h2hwref', 'win116424h2hwrefalpha'
     $Azure = $Role -like '*azure*'
     $RoninSource = if ($Hardware) { 'C:/ronin' } else { 'C:/ronin_puppet' }
 

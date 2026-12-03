@@ -13,4 +13,29 @@ Describe 'System' -Tag IntegrationTests {
             $output | Should-MatchString $guid
         }
     }
+
+    Context 'Task-user sign-in' -Skip:(-not $DeployedHardware) {
+        It 'has a local generic-worker task user signed in at the console' {
+            $computer = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+            $localTaskUser = '^{0}\\task_[0-9]+$' -f [regex]::Escape($computer.Name)
+            [string]$computer.UserName | Should-MatchString $localTaskUser -Because 'worker-runner needs an interactive task-user session'
+        }
+    }
+
+    Context 'NUC13 BIOS outcome' -Skip:(-not $DeployedHardware -or $ReferenceWorker) {
+        It 'records a successful BIOS apply in the latest retained outcome' {
+            try {
+                $outcome = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'BootStrap'; Id = 1, 4 } |
+                    Where-Object Message -Match '^Invoke-BiosApply :: (BIOS config applied successfully|FAILED to apply BIOS settings|timed out after )' |
+                    Select-Object -First 1
+            } catch {
+                if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound,*') { throw }
+            }
+            if (-not $outcome) {
+                Set-ItResult -Skipped -Because 'no BIOS apply outcome remains in the Application log'
+                return
+            }
+            $outcome.Message | Should-BeString 'Invoke-BiosApply :: BIOS config applied successfully'
+        }
+    }
 }
