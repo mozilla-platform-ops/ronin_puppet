@@ -3,7 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 class roles_profiles::profiles::windows_worker_runner (
-  Optional[String[1]] $generic_worker_version = undef,
+  Optional[String[1]] $taskcluster_version_override = undef,
 ) {
   case $facts['os']['name'] {
     'Windows': {
@@ -15,13 +15,13 @@ class roles_profiles::profiles::windows_worker_runner (
         'datacenter': {
           $ext_pkg_src_loc = "${lookup('windows.taskcluster.relops_az')}/"
           $provider = 'standalone'
-          $taskcluster_version    =
+          $default_taskcluster_version =
             lookup(['win-worker.variant.taskcluster.version', 'windows.taskcluster.hw_version'])
         }
         default: {
           $ext_pkg_src_loc = "${lookup('windows.taskcluster.download_url')}/v"
           $provider = lookup('windows.taskcluster.worker_runner.provider')
-          $taskcluster_version    =
+          $default_taskcluster_version =
             lookup(['win-worker.variant.taskcluster.version', 'windows.taskcluster.version'])
         }
       }
@@ -40,24 +40,14 @@ class roles_profiles::profiles::windows_worker_runner (
         }
       }
 
-      $generic_worker_dir    = lookup('windows.dir.generic_worker')
-      #$gw_name               = lookup('windows.taskcluster.generic-worker.name.amd64')
-      $desired_gw_version    = $generic_worker_version ? {
-        undef   => $taskcluster_version,
-        default => $generic_worker_version,
+      $taskcluster_version   = $taskcluster_version_override ? {
+        undef   => $default_taskcluster_version,
+        default => $taskcluster_version_override,
       }
+      $generic_worker_dir    = lookup('windows.dir.generic_worker')
       $gw_exe_path           = "${generic_worker_dir}\\generic-worker.exe"
 
-      $desired_proxy_version = $taskcluster_version
-      #$proxy_name            = lookup('windows.taskcluster.proxy.name.amd64')
-
-      # Livelog command does not have a version flag
-      # Locking the version file name
-      #$livelog_name          = lookup('windows.taskcluster.livelog.name.amd64')
-      $livelog_version       = $taskcluster_version
-
       $worker_runner_dir     = lookup('windows.dir.worker_runner')
-      $desired_rnr_version   = $taskcluster_version
       $runner_log            = "${worker_runner_dir}\\worker-runner-service.log"
       $implementation        = lookup('windows.taskcluster.worker_runner.implementation')
       $config_file            = "${facts['custom_win_systemdrive']}\\generic-worker\\generic-worker.config"
@@ -136,22 +126,22 @@ class roles_profiles::profiles::windows_worker_runner (
 
       class { 'win_taskcluster::generic_worker' :
         generic_worker_dir => $generic_worker_dir,
-        gw_exe_source      => "${ext_pkg_src_loc}${desired_gw_version}/${gw_name}",
+        gw_exe_source      => "${ext_pkg_src_loc}${taskcluster_version}/${gw_name}",
         init_file          => $init,
         gw_exe_path        => $gw_exe_path,
       }
       class { 'win_taskcluster::proxy':
         generic_worker_dir => $generic_worker_dir,
-        proxy_exe_source   => "${ext_pkg_src_loc}${desired_proxy_version}/${proxy_name}",
+        proxy_exe_source   => "${ext_pkg_src_loc}${taskcluster_version}/${proxy_name}",
       }
       class { 'win_taskcluster::livelog':
         generic_worker_dir => $generic_worker_dir,
-        livelog_exe_source => "${ext_pkg_src_loc}${livelog_version}/${livelog_name}",
+        livelog_exe_source => "${ext_pkg_src_loc}${taskcluster_version}/${livelog_name}",
       }
       class { 'win_taskcluster::worker_runner':
         # Runner EXE
         worker_runner_dir     => $worker_runner_dir,
-        runner_exe_source     => "${ext_pkg_src_loc}${desired_rnr_version}/${runner_name}",
+        runner_exe_source     => "${ext_pkg_src_loc}${taskcluster_version}/${runner_name}",
         runner_exe_path       => "${worker_runner_dir}\\start-worker.exe",
         runner_yml            => "${worker_runner_dir}\\runner.yml",
         # Runner service install
