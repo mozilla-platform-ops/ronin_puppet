@@ -302,23 +302,25 @@ $apps = @{
     }
 }
 
+# Query the packages once. Each Get-AppxProvisionedPackage and Get-AppxPackage
+# call takes about a second, and there are about 30 apps.
+$provisioned = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue)
+$installed = @(Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue)
+
 foreach ($Key in $apps.Keys) {
-    $Item = $apps[$Key]
+    $pattern = "*{0}*" -f $Key
 
-    Write-Host "Removing Provisioned Package $Key"
-    Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue |
-        Where-Object { $_.PackageName -like ("*{0}*" -f $Key) } |
-        Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue |
-        Out-Null
+    $match = @($provisioned | Where-Object { $_.PackageName -like $pattern })
+    if ($match) {
+        Write-Host "Removing Provisioned Package $Key"
+        $match | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Out-Null
+    }
 
-    Write-Host "Attempting to remove [All Users] $Key - $($Item.Description)"
-    Get-AppxPackage -AllUsers -Name ("*{0}*" -f $Key) -ErrorAction SilentlyContinue |
-        Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue
-
-    Write-Host "Attempting to remove $Key - $($Item.Description)"
-    Get-AppxPackage -Name ("*{0}*" -f $Key) -ErrorAction SilentlyContinue |
-        Remove-AppxPackage -ErrorAction SilentlyContinue |
-        Out-Null
+    $match = @($installed | Where-Object { $_.Name -like $pattern })
+    if ($match) {
+        Write-Host "Removing [All Users] $Key - $($apps[$Key].Description)"
+        $match | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue
+    }
 }
 
 # This cleanup is intentionally best-effort; avoid surfacing expected AppX noise as Puppet failure.

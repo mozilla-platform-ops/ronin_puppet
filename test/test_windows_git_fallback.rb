@@ -6,14 +6,13 @@ require 'open3'
 
 root = File.expand_path('..', __dir__)
 module_root = ARGV.fetch(0, File.join(root, 'r10k_modules'))
-%w[archive acl].each { |name| $LOAD_PATH.unshift(File.join(module_root, name, 'lib')) }
-require 'puppet/type/archive'
+%w[acl].each { |name| $LOAD_PATH.unshift(File.join(module_root, name, 'lib')) }
 require 'puppet/type/acl'
 
 Dir.mktmpdir('windows-git-fallback-') do |tmp|
   dependencies = File.join(tmp, 'modules')
   Dir.mkdir(dependencies)
-  %w[archive acl stdlib powershell].each { |name| File.symlink(File.join(module_root, name), File.join(dependencies, name)) }
+  %w[acl stdlib powershell].each { |name| File.symlink(File.join(module_root, name), File.join(dependencies, name)) }
   Puppet.initialize_settings(['--confdir', tmp, '--vardir', tmp, '--logdir', tmp,
                               '--hiera_config', File.join(tmp, 'hiera.yaml')])
   File.write(File.join(tmp, 'hiera.yaml'), "version: 5\ndefaults:\n  datadir: .\n  data_hash: yaml_data\nhierarchy:\n  - name: fixture\n    path: data.yaml\n")
@@ -42,12 +41,12 @@ Dir.mktmpdir('windows-git-fallback-') do |tmp|
     install = catalog.resource('Exec', 'git_minimum_version')
     if suffix
       path = "C:\\RoninPackages\\Git-#{version}-#{suffix}.exe"
-      archive = catalog.resource('Archive', 'git_installer')
-      raise 'Wrong Git URL' unless archive[:source] == "https://github.com/git-for-windows/git/releases/download/v#{release}/Git-#{version}-#{suffix}.exe"
-      raise 'Installer staging is not protected first' unless archive[:require].to_s.downcase.include?('win_packages::staging')
+      file = catalog.resource('File', path)
+      raise 'Wrong Git URL' unless file[:source] == "https://github.com/git-for-windows/git/releases/download/v#{release}/Git-#{version}-#{suffix}.exe"
+      raise 'Installer staging is not protected first' unless file[:require].to_s.downcase.include?('win_packages::staging')
       acl = catalog.resource('Acl', path)
       raise 'Installer ACL missing' unless acl && acl[:inherit_parent_permissions] == false && acl[:purge] == true
-      raise 'Download must precede ACL' unless acl[:require].to_s.include?('git_installer')
+      raise 'Download must precede ACL' unless acl[:require].to_s.include?(path)
       raise 'Wrong installer command' unless install && install[:provider].to_s == 'powershell' && install[:command].include?(path)
       raise 'Install must follow ACL' unless install[:require].to_s.include?(path)
       raise 'Silent install options missing' unless install[:command].include?('/VERYSILENT') && install[:command].include?('/NORESTART')
@@ -65,7 +64,8 @@ Dir.mktmpdir('windows-git-fallback-') do |tmp|
         raise "Wrong installer exit handling for #{code}: #{output}" unless status.success? == [0, 3010].include?(code)
       end
     else
-      raise 'Existing Git should be left alone' if install || catalog.resource('Archive', 'git_installer')
+      git_installer = catalog.resources.find { |resource| resource.type == 'File' && resource.title.start_with?('C:\\RoninPackages\\Git-') }
+      raise 'Existing Git should be left alone' if install || git_installer
     end
     raise 'Chocolatey returned' if catalog.resources.any? { |resource| resource.ref.match?(/chocolatey/i) }
     puts "Passed: detected=#{detected.inspect}, arch=#{arch}, configured=#{version}"
