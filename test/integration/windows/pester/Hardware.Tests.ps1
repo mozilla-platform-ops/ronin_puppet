@@ -3,6 +3,14 @@
 Describe 'Deployed Windows hardware' -Tag IntegrationTests -Skip:(-not $Hardware -or $Role -eq 'win116424h2hwbake') -ForEach @(
     @{ ReferenceWorker = $Role -in @('win116424h2hwref', 'win116424h2hwrefalpha') }
 ) {
+    Context 'Task-user sign-in' {
+        It 'has a local generic-worker task user signed in at the console' {
+            $computer = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop
+            $localTaskUser = '^{0}\\task_[0-9]+$' -f [regex]::Escape($computer.Name)
+            [string]$computer.UserName | Should-MatchString $localTaskUser -Because 'worker-runner needs an interactive task-user session'
+        }
+    }
+
     Context 'AppX deployment' {
         It 'sets AppXSvc startup mode for the role' {
             $mode = if ($ReferenceWorker) { 'Manual' } else { 'Disabled' }
