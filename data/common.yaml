@@ -207,7 +207,7 @@ scriptworker_users:
         - mac_single_file
       dmg_prefix: "prod"
       cot_product: "taskcluster"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
 
 scriptworker_config:
@@ -349,7 +349,7 @@ signingworker_roles:
     tc-prod:
         release:
             apple_asc_provider: 'MozillaCorporation'
-            sign_with_entitlements: true
+            sign_with_entitlements: false
             verify_mac_signature: true
             widevine_url: 'n/a'
             omnija_url: 'n/a'
