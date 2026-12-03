@@ -29,18 +29,6 @@
     {
       $Message = $Message + ' | duration ' + string($duration_seconds) + 's';
     }
-    if defined $elapsed_display
-    {
-      $Message = $Message + ' | total ' + $elapsed_display;
-    }
-    else if defined $elapsed_seconds
-    {
-      $Message = $Message + ' | total ' + string($elapsed_seconds) + 's';
-    }
-    else
-    {
-      $Message = $Message + ' | total unavailable';
-    }
     if defined $clock_status and $clock_status == 'unverified'
     {
       $Message = $Message + ' | clock unverified';
@@ -58,6 +46,18 @@
       $Message = $Message + ' | pool ' + $pool + ' | image ' + $image;
     }
     $Message = $Message + ' | UTC ' + string($utc) + ' | deploy ' + $deployment_id;
+    if defined $elapsed_display
+    {
+      $Message = $Message + ' | total ' + $elapsed_display;
+    }
+    else if defined $elapsed_seconds
+    {
+      $Message = $Message + ' | total ' + string($elapsed_seconds) + 's';
+    }
+    else
+    {
+      $Message = $Message + ' | total unavailable';
+    }
   </Exec>
 </Input>
 
