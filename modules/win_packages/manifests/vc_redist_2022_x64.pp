@@ -14,10 +14,13 @@ class win_packages::vc_redist_2022_x64 {
     $installed_check = "${pkgdir}\\vc_redist_2022_installed.ps1"
     $powershell      = "${facts['custom_win_systemdrive']}\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
 
-    file { $pkgpath:
-      ensure  => file,
+    archive { 'vc_redist_2022_x64':
+      ensure  => 'present',
       source  => "${srcloc}/${pkg}",
-      replace => false,
+      path    => $pkgpath,
+      creates => $pkgpath,
+      cleanup => false,
+      extract => false,
       require => [Class['win_packages::vc_redist_2022_x86'], Class['win_packages::staging']],
     }
 
@@ -30,7 +33,7 @@ class win_packages::vc_redist_2022_x64 {
         { identity => 'S-1-5-32-544', rights => ['full'] },
         { identity => 'S-1-5-32-545', rights => ['read', 'execute'] },
       ],
-      require                    => File[$pkgpath],
+      require                    => Archive['vc_redist_2022_x64'],
     }
 
     exec { 'vc_redist_2022_x64install':

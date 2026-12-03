@@ -15,9 +15,8 @@ define win_mozilla_maintenance_service::certificate_install (
     $certutil_exe    = "${facts['custom_win_system32']}\\certutil.exe"
     $maintenance_key = $win_mozilla_maintenance_service::maintenance_key
 
-    # MozRoot.cer is binary DER. file() reads text and corrupts it on OpenVox 9.
     file { "${local_dir}\\${cert}.cer":
-        source => "puppet:///modules/win_mozilla_maintenance_service/${cert}.cer",
+        content => file("win_mozilla_maintenance_service/${cert}.cer"),
     }
     exec { "install_${cert}":
         command     => "${certutil_exe} -addstore Root ${local_dir}\\${cert}.cer",

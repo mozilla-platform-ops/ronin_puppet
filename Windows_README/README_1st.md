@@ -178,13 +178,42 @@ This handles the creation of directories that is needed for all WIndows nodes to
 
 modules/win_shared/facts.d
 
-`/modules/win_shared/facts.d/facts_win.ps1` produces the custom Windows facts. It writes one `name=value` line for each fact to stdout.
+This is a collection of Powershell scripts that produce custom facts.  Powershell produces custom facts by writing a key value pair ("variable=value") to stdout.
 
-Keep all facts in this one script. Facter starts a new PowerShell process for each script. Only add facts that Puppet code uses, and avoid slow calls such as unfiltered WMI queries and external programs.
+> $release_id = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion')
+>
+> write-host "custom_win_release_id=$release_id"
 
-To see the facts and the time on a node:
+The above example produces a custom fact with the value for the build version/release ID of the OS.
 
-> Measure-Command { powershell -NoProfile -File C:\ronin\modules\win_shared\facts.d\facts_win.ps1 }
+##### Current Custom Facts
+
+/modules/win_shared/facts.d/facts_win_application_versions.ps1
+* custom_win_mozbld_vesion: Value for the current Mozilla Build version.
+* custom_win_hg_version: Value for the current Mercurial version
+
+/modules/win_shared/facts.d/facts_win_custom_os.ps1
+* custom_win_release_id: Value for the build version/release ID of the OS.
+* custom_win_admin_sid:  Value for administrator account ID
+
+/modules/win_shared/facts.d/facts_win_directories.ps1
+* custom_win_systemdrive: System drive variable.
+* custom_win_system32: System32 directory variable.
+* custom_win_programdata: Programdata directory variable.
+* custom_win_programfiles: Programfiles directory variable.
+* custom_win_programfilesx86: x86 Programfiles directory variable.
+* custom_win_roninprogramdata: Ronin subdirectory of programdata variable.
+* custom_win_roninsemaphoredir: Semaphore directory variable.
+* custom_win_roninslogdir: General logging directory variable.
+* custom_win_temp_dir: Temp directory variable.
+
+/modules/win_shared/facts.d/facts_win_generic_worker.ps1
+* custom_win_genericworker_version: Value for the version of the currently installed Generic-worker
+* custom_win_gw_workerType: value for the node's workerType
+
+/modules/win_shared/facts.d/facts_win_location.ps1
+* custom_win_location: Value for node's location. Datacenter, AWS ....
+* custom_win_mozspace: Value for the which location for datacenter nodes.
 
 #### Defined Types Used in Modules
 

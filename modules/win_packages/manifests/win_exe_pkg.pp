@@ -15,10 +15,13 @@ define win_packages::win_exe_pkg (
   $url         = "${srcloc}/${pkg}"
   $pkgpath     = "${pkgdir}\\${pkg}"
 
-  file { $pkgpath:
-    ensure  => file,
+  archive { $title:
+    ensure  => 'present',
     source  => $url,
-    replace => false,
+    path    => $pkgpath,
+    creates => $pkgpath,
+    cleanup => false,
+    extract => false,
     require => Class['win_packages::staging'],
   }
 
@@ -31,7 +34,7 @@ define win_packages::win_exe_pkg (
       { identity => 'S-1-5-32-544', rights => ['full'] },
       { identity => 'S-1-5-32-545', rights => ['read', 'execute'] },
     ],
-    require                    => File[$pkgpath],
+    require                    => Archive[$title],
   }
 
   exec { "${title}install":
