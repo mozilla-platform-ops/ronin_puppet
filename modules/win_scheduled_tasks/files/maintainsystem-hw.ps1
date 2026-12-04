@@ -478,7 +478,7 @@ function StartWorkerRunner {
                 Restart-Computer -Force
                 exit
             }
-            Start-Service -Name worker-runner
+            Start-Service -Name worker-runner -ErrorAction Stop
             [Environment]::SetEnvironmentVariable('gw_initiated', 'true', 'Machine')
         }
         catch {
@@ -589,7 +589,8 @@ function Wait-ForUserInitReady {
     [CmdletBinding()]
     param(
         [int]$TimeoutSeconds = 600,
-        [int]$PollSeconds = 5
+        [int]$PollSeconds = 5,
+        [string]$ExpectedValue = '1'
     )
 
     $functionStartedUtc = [datetimeoffset]::UtcNow
@@ -605,8 +606,8 @@ function Wait-ForUserInitReady {
             try {
                 $v = [Environment]::GetEnvironmentVariable('MOZ_GW_UI_READY', 'Machine')
 
-                if ($v -eq '1') {
-                    Write-Log -message "MOZ_GW_UI_READY :: ready (value=1)" -severity 'INFO'
+                if ($v -eq $ExpectedValue) {
+                    Write-Log -message "MOZ_GW_UI_READY :: ready (value=$v)" -severity 'INFO'
                     return $true
                 }
 
@@ -1223,8 +1224,9 @@ function Invoke-DefenderRealtimeGuard {
     }
 }
 
-$bootstrap_stage = (Get-ItemProperty -path 'HKLM:\SOFTWARE\Mozilla\ronin_puppet' -ErrorAction SilentlyContinue).bootstrap_stage
-if ($bootstrap_stage -ne 'complete') {
+$roninKey = 'HKLM:\SOFTWARE\Mozilla\ronin_puppet'
+$ronin = Get-ItemProperty -LiteralPath $roninKey -ErrorAction SilentlyContinue
+if ($ronin.bootstrap_stage -ne 'complete') {
     Write-Log -message 'Bootstrap has not completed. Maintenance will wait for the next task start.' -severity 'DEBUG'
     return
 }
@@ -1279,8 +1281,20 @@ if (Test-Path $chrome_script) {
 else {
     Write-Log -message ('{0} :: Update-GoogleChrome.ps1 not found at {1}' -f $($MyInvocation.MyCommand.Name), $chrome_script) -severity 'WARN'
 }
-# Wait for task-user-init (Win11 UI hardening) to complete before starting worker-runner
-$ready = Wait-ForUserInitReady -TimeoutSeconds 1200 -PollSeconds 3
+$readyValue = '1'
+$firstLaunch = $false
+if ($ronin.worker_pool_id -eq 'win11-64-24h2-hw-perf-debug') {
+    # A ready signal from the first boot cannot satisfy the wait after a reboot.
+    $bootTime = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+    $readyValue = "$($bootTime.ToFileTimeUtc())"
+    $firstLaunch = $ronin.first_worker_boot -eq $readyValue
+}
+if ($firstLaunch) {
+    Write-Log -message 'MOZ_GW_UI_READY :: skipping the wait for the first worker-runner launch' -severity 'INFO'
+}
+elseif (-not (Wait-ForUserInitReady -TimeoutSeconds 1200 -PollSeconds 3 -ExpectedValue $readyValue)) {
+    Write-Log -message 'MOZ_GW_UI_READY :: proceeding despite timeout' -severity 'WARN'
+}
 
 # Delete the env var either way to avoid it sticking around forever
 try {
@@ -1290,13 +1304,12 @@ try {
     Write-Log -message ("MOZ_GW_UI_READY :: failed to clear: {0}" -f $_.Exception.Message) -severity 'WARN'
 }
 
-if (-not $ready) {
-    # If you prefer fail-closed (PXE) instead, change this behavior.
-    Write-Log -message "MOZ_GW_UI_READY :: proceeding despite timeout" -severity 'WARN'
-}
 # RELOPS-2402: run the fleetbench hardware-health benchmark to completion BEFORE
 # starting worker-runner. Hardware-only (this maintainsystem script is datacenter).
 # $model is identified above from Win32_ComputerSystem.Model.
 Invoke-FleetbenchCheck -Model $model
 StartWorkerRunner
+if ($firstLaunch) {
+    Remove-ItemProperty -LiteralPath $roninKey -Name first_worker_boot -ErrorAction SilentlyContinue
+}
 Update-WorkerStartupTiming
