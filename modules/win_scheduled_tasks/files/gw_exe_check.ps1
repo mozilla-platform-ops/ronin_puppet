@@ -175,14 +175,6 @@ if ($env:gw_initiated -ne 'true') {
     Register-FailureAndMaybePXE -regName 'gw_initiated_failed'
 }
 
-# Check for generic-worker process
-# Write-Log -message "Checking for 'generic-worker' process..." -severity 'DEBUG'
-$process = Get-Process -Name "generic-worker" -ErrorAction SilentlyContinue
-if (-not $process) {
-    Write-Log -message "generic-worker has not started." -severity 'WARN'
-    Register-FailureAndMaybePXE -regName 'process_failed'
-}
-
 if (Test-Path -LiteralPath $timingScript -PathType Leaf) {
     try {
         $runner = Get-Process -Name start-worker -ErrorAction SilentlyContinue |
@@ -190,12 +182,15 @@ if (Test-Path -LiteralPath $timingScript -PathType Leaf) {
         if ($runner) {
             & $timingScript -Event worker_runner_start -Timestamp $runner.StartTime -Since bootstrap_end
         }
-        $worker = $process | Where-Object Path -eq "$env:SystemDrive\generic-worker\generic-worker.exe" | Select-Object -First 1
-        if ($worker) {
-            & $timingScript -Event generic_worker_start -Timestamp $worker.StartTime -Since worker_runner_start
-        }
     }
     catch { Write-Warning "Could not observe worker startup timing: $($_.Exception.Message)" }
+}
+
+# Check for generic-worker process
+$process = Get-Process -Name "generic-worker" -ErrorAction SilentlyContinue
+if (-not $process) {
+    Write-Log -message "generic-worker has not started." -severity 'WARN'
+    Register-FailureAndMaybePXE -regName 'process_failed'
 }
 
 # Success path – clear failure flags

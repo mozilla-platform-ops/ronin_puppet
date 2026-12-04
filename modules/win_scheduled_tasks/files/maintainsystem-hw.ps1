@@ -427,22 +427,14 @@ function Update-WorkerStartupTiming {
     if (-not (Test-Path -LiteralPath $timingScript -PathType Leaf)) { return }
     try {
         $timeline = Get-ChildItem -LiteralPath 'D:\deployment-timing' -Filter '*.jsonl' -File -ErrorAction Stop | Select-Object -First 1
-        if (-not $timeline -or (Select-String -LiteralPath $timeline.FullName -SimpleMatch '"event":"generic_worker_start"' -Quiet -ErrorAction Stop)) { return }
+        if (-not $timeline -or (Select-String -LiteralPath $timeline.FullName -SimpleMatch '"event":"worker_runner_start"' -Quiet -ErrorAction Stop)) { return }
 
-        # The watchdog also checks for a running worker if startup takes longer.
-        $runner = $null
+        # The watchdog can record worker-runner if startup takes longer.
         for ($attempt = 0; $attempt -lt 30; $attempt++) {
-            if (-not $runner) {
-                $runner = Get-Process -Name start-worker -ErrorAction SilentlyContinue |
-                    Where-Object Path -eq "$env:SystemDrive\worker-runner\start-worker.exe" | Select-Object -First 1
-                if ($runner) {
-                    & $timingScript -Event worker_runner_start -Timestamp $runner.StartTime -Since bootstrap_end
-                }
-            }
-            $worker = Get-Process -Name generic-worker -ErrorAction SilentlyContinue |
-                Where-Object Path -eq "$env:SystemDrive\generic-worker\generic-worker.exe" | Select-Object -First 1
-            if ($worker) {
-                & $timingScript -Event generic_worker_start -Timestamp $worker.StartTime -Since worker_runner_start
+            $runner = Get-Process -Name start-worker -ErrorAction SilentlyContinue |
+                Where-Object Path -eq "$env:SystemDrive\worker-runner\start-worker.exe" | Select-Object -First 1
+            if ($runner) {
+                & $timingScript -Event worker_runner_start -Timestamp $runner.StartTime -Since bootstrap_end
                 return
             }
             Start-Sleep -Seconds 1
