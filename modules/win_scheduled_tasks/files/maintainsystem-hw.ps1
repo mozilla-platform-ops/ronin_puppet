@@ -227,7 +227,7 @@ function CompareConfigBasic {
             $patFile = "D:\Secrets\pat.txt"
             if (-not (Test-Path $patFile)) {
                 Write-Log -message ('{0} :: PAT file missing: {1}' -f $MyInvocation.MyCommand.Name, $patFile) -severity 'ERROR'
-                Set-PXE
+                Set-PXE | Out-Null
                 Write-Log -message ('{0} :: Sleeping 30s before reboot to allow logs to flush.' -f $MyInvocation.MyCommand.Name) -severity 'WARN'
                 Start-Sleep -Seconds 30
                 Restart-Computer -Force
@@ -247,7 +247,7 @@ function CompareConfigBasic {
 
             if (-not (Invoke-DownloadWithRetryGithub @splat)) {
                 Write-Log -message ('{0} :: YAML download failed after retries. PXE rebooting.' -f $MyInvocation.MyCommand.Name) -severity 'ERROR'
-                Set-PXE
+                Set-PXE | Out-Null
                 Write-Log -message ('{0} :: Sleeping 30s before reboot to allow logs to flush.' -f $MyInvocation.MyCommand.Name) -severity 'WARN'
                 Start-Sleep -Seconds 30
                 Restart-Computer -Force
@@ -260,7 +260,7 @@ function CompareConfigBasic {
             }
             catch {
                 Write-Log -message ('{0} :: YAML parsing failed: {1}' -f $MyInvocation.MyCommand.Name, $_) -severity 'ERROR'
-                Set-PXE
+                Set-PXE | Out-Null
                 Write-Log -message ('{0} :: Sleeping 30s before reboot to allow logs to flush.' -f $MyInvocation.MyCommand.Name) -severity 'WARN'
                 Start-Sleep -Seconds 30
                 Restart-Computer -Force
@@ -290,7 +290,7 @@ function CompareConfigBasic {
                     return
                 }
                 Write-Log -message ('{0} :: Node "{1}" not found in YAML. PXE rebooting.' -f $MyInvocation.MyCommand.Name, $worker_node_name) -severity 'ERROR'
-                Set-PXE
+                Set-PXE | Out-Null
                 Write-Log -message ('{0} :: Sleeping 30s before reboot to allow logs to flush.' -f $MyInvocation.MyCommand.Name) -severity 'WARN'
                 Start-Sleep -Seconds 30
                 Restart-Computer -Force
@@ -328,7 +328,7 @@ function CompareConfigBasic {
             # === If anything mismatched, PXE reboot ===
             if ($SETPXE) {
                 Write-Log -message ('{0} :: Configuration mismatch — initiating PXE + reboot.' -f $MyInvocation.MyCommand.Name) -severity 'ERROR'
-                Set-PXE
+                Set-PXE | Out-Null
                 Write-Log -message ('{0} :: Sleeping 30s before reboot to allow logs to flush.' -f $MyInvocation.MyCommand.Name) -severity 'WARN'
                 Start-Sleep -Seconds 30
                 Restart-Computer -Force
@@ -336,6 +336,7 @@ function CompareConfigBasic {
             }
 
             Write-Log -message ('{0} :: Configuration is correct. No reboot required.' -f $MyInvocation.MyCommand.Name) -severity 'INFO'
+            return $true
         }
         catch {
             if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
@@ -466,11 +467,11 @@ function StartWorkerRunner {
             $lastBootTime = Get-WinEvent -LogName "System" -FilterXPath "<QueryList><Query Id='0' Path='System'><Select Path='System'>*[System[EventID=12]]</Select></Query></QueryList>" |
             Select-Object -First 1 |
             ForEach-Object { $_.TimeCreated }
-            $eventIDs = @(1511, 1515)
-
-            $events = Get-WinEvent -LogName "Application" |
-            Where-Object { $_.ID -in $eventIDs -and $_.TimeCreated -gt $lastBootTime } |
-            Sort-Object TimeCreated -Descending | Select-Object -First 1
+            $events = Get-WinEvent -FilterHashtable @{
+                LogName   = 'Application'
+                Id        = 1511, 1515
+                StartTime = $lastBootTime
+            } -MaxEvents 1 -ErrorAction SilentlyContinue
 
             if ($events) {
                 Write-Log -message  ('{0} :: Possible User Profile Corruption. Restarting' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
@@ -492,24 +493,6 @@ function StartWorkerRunner {
         finally {
             if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
         }
-    }
-}
-
-function Get-LoggedInUser {
-    [CmdletBinding()]
-    param (
-
-    )
-
-    $functionStartedUtc = [datetimeoffset]::UtcNow
-    $functionTimer = [Diagnostics.Stopwatch]::StartNew()
-    $functionInvocationId = [guid]::NewGuid()
-    if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -Start }
-    try {
-        @(((query user) -replace '\s{20,39}', ',,') -replace '\s{2,}', ',' | ConvertFrom-Csv)
-    }
-    finally {
-        if (${function:Write-DeploymentFunctionTiming}) { Write-DeploymentFunctionTiming $MyInvocation.MyCommand.Name $functionStartedUtc $functionInvocationId -DurationSeconds $functionTimer.Elapsed.TotalSeconds }
     }
 }
 
@@ -1240,11 +1223,14 @@ function Invoke-DefenderRealtimeGuard {
     }
 }
 
-Write-Log -message ('{0} :: maintained system started' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
-if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
-    Write-Log -message ('{0} :: No user logged in (no explorer.exe); sleeping 60s' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
-    Start-Sleep -Seconds 60
+$bootstrap_stage = (Get-ItemProperty -path 'HKLM:\SOFTWARE\Mozilla\ronin_puppet' -ErrorAction SilentlyContinue).bootstrap_stage
+if ($bootstrap_stage -ne 'complete') {
+    Write-Log -message 'Bootstrap has not completed. Maintenance will wait for the next task start.' -severity 'DEBUG'
+    return
 }
+Write-Log -message ('{0} :: maintained system started' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
+if (-not (CompareConfigBasic)) { return }
+
 ## Bug https://bugzilla.mozilla.org/show_bug.cgi?id=1910123
 ## Original heuristic reimaged when CurrentRefreshRate != 60. That is a fragile proxy: these NUCs run
 ## through a Raritan KVM whose EDID advertises 64 Hz, so a HEALTHY node reports 64 (not 60), while a
@@ -1256,82 +1242,61 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
 ## not. 60-vs-64 is intentionally NOT considered - only "is the real Intel GPU in use".
 $hardware = Get-CimInstance -ClassName Win32_ComputerSystem | Select-Object -Property Manufacturer, Model
 $model = $hardware.Model
-$videoControllers = @(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name)
-$refresh_rate = (Get-WmiObject win32_videocontroller).CurrentRefreshRate
+$videoControllers = @(Get-CimInstance Win32_VideoController)
+$refresh_rate = $videoControllers.CurrentRefreshRate
 ## "Real" GPU = any present controller that isn't the generic Microsoft fallback (Basic Display Adapter /
 ## Basic Render) or the Hyper-V ghost. If none, the Intel driver never bound.
-$realGpu = $videoControllers | Where-Object { $_ -notmatch 'Basic Display Adapter|Basic Render|Hyper-V Video' }
+$realGpu = $videoControllers.Name | Where-Object { $_ -notmatch 'Basic Display Adapter|Basic Render|Hyper-V Video' }
 if (-not $realGpu) {
     ## The node fell back to the generic Microsoft adapter = the Intel GPU driver never bound = a bad
     ## environment. The golden WIM bakes in the Intel graphics driver (RELOPS-2487, proven on nuc13-160:
     ## Intel Iris Xe @ 60), so a healthy node comes up on the real Intel adapter; a generic-adapter node
     ## should reimage to recover.
-    Write-Log -message ('{0} :: Display on GENERIC adapter ({1}); Intel GPU driver not loaded (refresh {2}). Reimaging {3}' -f $($MyInvocation.MyCommand.Name), ($videoControllers -join ', '), $refresh_rate, $ENV:COMPUTERNAME) -severity 'DEBUG'
+    Write-Log -message ('{0} :: Display on GENERIC adapter ({1}); Intel GPU driver not loaded (refresh {2}). Reimaging {3}' -f $($MyInvocation.MyCommand.Name), ($videoControllers.Name -join ', '), $refresh_rate, $ENV:COMPUTERNAME) -severity 'DEBUG'
     Set-PXE
+    return
 }
 else {
     Write-Log -message ('{0} :: Display driver OK ({1}), refresh rate {2}' -f $($MyInvocation.MyCommand.Name), ($realGpu -join ', '), $refresh_rate) -severity 'DEBUG'
 }
 
-$bootstrap_stage = (Get-ItemProperty -path "HKLM:\SOFTWARE\Mozilla\ronin_puppet").bootstrap_stage
-If ($bootstrap_stage -eq 'complete') {
-    CompareConfigBasic
-    Start-Sleep -Seconds 2
-    Run-MaintainSystem
-    ## We're getting user profile corruption errors, so let's check that the user is logged in using quser.exe
-    for ($i = 0; $i -lt 3; $i++) {
-        $loggedInUser = (Get-LoggedInUser).UserName -replace ">"
-        if ($loggedInUser -notmatch "task") {
-            Write-Log -message  ('{0} :: User logged in: {1}' -f $($MyInvocation.MyCommand.Name), $loggedInUser) -severity 'DEBUG'
-            Start-Sleep -Seconds 10
-        }
-        else {
-            Write-Log -message  ('{0} :: User logged in: {1}' -f $($MyInvocation.MyCommand.Name), $loggedInUser) -severity 'DEBUG'
-            break
-        }
-    }
-    ## Let's make sure the machine is online before checking the internet
-    Test-ConnectionUntilOnline
+Run-MaintainSystem
+## Let's make sure the machine is online before checking the internet
+Test-ConnectionUntilOnline
 
-    # Disabled: driver renames do not reliably stop Defender and cause unnecessary reboots.
-    # Invoke-DefenderRealtimeGuard
+# Disabled: driver renames do not reliably stop Defender and cause unnecessary reboots.
+# Invoke-DefenderRealtimeGuard
 
-    # RELOPS-2575: use Google's MSI directly; refresh failures must not trigger PXE.
-    $chrome_script = Join-Path $PSScriptRoot 'Update-GoogleChrome.ps1'
-    if (Test-Path $chrome_script) {
-        try {
-            & $chrome_script
-        } catch {
-            Write-Log -message ('Chrome refresh failed: {0}' -f $_.Exception.Message) -severity 'WARN'
-        }
-    }
-    else {
-        Write-Log -message ('{0} :: Update-GoogleChrome.ps1 not found at {1}' -f $($MyInvocation.MyCommand.Name), $chrome_script) -severity 'WARN'
-    }
-    # Wait for task-user-init (Win11 UI hardening) to complete before starting worker-runner
-    $ready = Wait-ForUserInitReady -TimeoutSeconds 1200 -PollSeconds 3
-
-    # Delete the env var either way to avoid it sticking around forever
+# RELOPS-2575: use Google's MSI directly; refresh failures must not trigger PXE.
+$chrome_script = Join-Path $PSScriptRoot 'Update-GoogleChrome.ps1'
+if (Test-Path $chrome_script) {
     try {
-        [Environment]::SetEnvironmentVariable('MOZ_GW_UI_READY', $null, 'Machine')
-        Write-Log -message "MOZ_GW_UI_READY :: cleared (machine)" -severity 'DEBUG'
+        & $chrome_script
     } catch {
-        Write-Log -message ("MOZ_GW_UI_READY :: failed to clear: {0}" -f $_.Exception.Message) -severity 'WARN'
+        Write-Log -message ('Chrome refresh failed: {0}' -f $_.Exception.Message) -severity 'WARN'
     }
-
-    if (-not $ready) {
-        # If you prefer fail-closed (PXE) instead, change this behavior.
-        Write-Log -message "MOZ_GW_UI_READY :: proceeding despite timeout" -severity 'WARN'
-    }
-    # RELOPS-2402: run the fleetbench hardware-health benchmark to completion BEFORE
-    # starting worker-runner. Hardware-only (this maintainsystem script is datacenter).
-    # $model is identified above from Win32_ComputerSystem.Model.
-    Invoke-FleetbenchCheck -Model $model
-    StartWorkerRunner
-    Update-WorkerStartupTiming
-    Exit-PSSession
 }
 else {
-    Write-Log -message  ('{0} :: Bootstrap has not completed. EXITING!' -f $($MyInvocation.MyCommand.Name)) -severity 'DEBUG'
-    Exit-PSSession
+    Write-Log -message ('{0} :: Update-GoogleChrome.ps1 not found at {1}' -f $($MyInvocation.MyCommand.Name), $chrome_script) -severity 'WARN'
 }
+# Wait for task-user-init (Win11 UI hardening) to complete before starting worker-runner
+$ready = Wait-ForUserInitReady -TimeoutSeconds 1200 -PollSeconds 3
+
+# Delete the env var either way to avoid it sticking around forever
+try {
+    [Environment]::SetEnvironmentVariable('MOZ_GW_UI_READY', $null, 'Machine')
+    Write-Log -message "MOZ_GW_UI_READY :: cleared (machine)" -severity 'DEBUG'
+} catch {
+    Write-Log -message ("MOZ_GW_UI_READY :: failed to clear: {0}" -f $_.Exception.Message) -severity 'WARN'
+}
+
+if (-not $ready) {
+    # If you prefer fail-closed (PXE) instead, change this behavior.
+    Write-Log -message "MOZ_GW_UI_READY :: proceeding despite timeout" -severity 'WARN'
+}
+# RELOPS-2402: run the fleetbench hardware-health benchmark to completion BEFORE
+# starting worker-runner. Hardware-only (this maintainsystem script is datacenter).
+# $model is identified above from Win32_ComputerSystem.Model.
+Invoke-FleetbenchCheck -Model $model
+StartWorkerRunner
+Update-WorkerStartupTiming
