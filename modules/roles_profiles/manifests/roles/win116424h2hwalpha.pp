@@ -33,5 +33,7 @@ class roles_profiles::roles::win116424h2hwalpha {
   include roles_profiles::profiles::mozilla_maintenance_service
   include roles_profiles::profiles::windows_datacenter_administrator
   include roles_profiles::profiles::google_chrome
-  include roles_profiles::profiles::windows_worker_runner
+  class { 'roles_profiles::profiles::windows_worker_runner':
+    generic_worker_source => 'https://roninpuppetassets.blob.core.windows.net/binaries/taskcluster/ci/AzkmV-E1QICIq9sNFAFfZg/generic-worker-multiuser-windows-amd64',
+  }
 }
