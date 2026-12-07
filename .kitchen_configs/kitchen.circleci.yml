@@ -166,11 +166,6 @@ secrets: &secrets
         omnija_pass: omnija_pass_testing
         langpack_user: langpack_user_testing
         langpack_pass: langpack_pass_testing
-    vpn:
-      release:
-        identity: identity_testing
-        keychain_password: keychain_password_testing
-        pkg_cert_id: pkg_cert_id_tesing
 
 suites:
   - name: default

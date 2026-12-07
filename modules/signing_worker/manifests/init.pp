@@ -36,9 +36,8 @@ define signing_worker (
   $launchd_script_name      = "org.mozilla.scriptworker.${user}"
   $launchd_script           = "/Library/LaunchDaemons/${launchd_script_name}.plist"
 
-  # TODO: $worker_{id,type,group} only works with newer signers
   # Dep workers have a non-deterministic suffix
-  if $facts['networking']['hostname'] =~ /.*-mac-v[34]-(dep)?signing(\d+).*/ {
+  if $facts['networking']['hostname'] =~ /.*-mac-v4-(dep)?signing(\d+).*/ {
     $worker_number = $2
   } else {
     $worker_number = 'unknown'

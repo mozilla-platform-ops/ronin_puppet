@@ -18,14 +18,13 @@ class roles_profiles::profiles::mac_signing {
       $widevine_key = lookup('widevine_config.key')
 
       $role = $facts['networking']['hostname'] ? {
-        /^mac-v(3|4)-signing\d+/       => 'ff-prod',
-        /^fx-mac-v(3|4)-signing\d+/    => 'ff-prod',
-        /^fx-ent-mac-v4-signing\d+/    => 'enterprise-prod',
-        /^tb-mac-v(3|4)-signing\d+/    => 'tb-prod',
-        /^vpn-mac-v(3|4)-signing\d+/   => 'vpn-prod',
-        /^adhoc-mac-v(3|4)-signing\d+/ => 'adhoc-prod',
-        /^dep-mac-v(3|4)-signing\d+/   => 'dep',
-        default                        => undef,
+        /^fx-mac-v4-signing\d+/     => 'ff-prod',
+        /^fx-ent-mac-v4-signing\d+/ => 'enterprise-prod',
+        /^tb-mac-v4-signing\d+/     => 'tb-prod',
+        /^vpn-mac-v4-signing\d+/    => 'vpn-prod',
+        /^adhoc-mac-v4-signing\d+/  => 'adhoc-prod',
+        /^dep-mac-v4-signing\d+/    => 'dep',
+        default                     => undef,
       }
       # The hostname is the only thing that picks the signer flavor, so an
       # unexpected one must not quietly become a production Firefox signer.
@@ -48,27 +47,8 @@ class roles_profiles::profiles::mac_signing {
 
       $scriptworker_users = lookup("scriptworker_users.${role}")
 
-      # Determine macOS version for correct scriptworker path
-      $mac_version = $facts['os']['release']['major']
-
-      # Set scriptworker_base depending on macOS version
-      $scriptworker_parent = $mac_version ? {
-        '18'    => '',  # macOS 10.14
-        '19'    => '',  # macOS 10.15 (assuming same as 10.14)
-        '21'    => '/usr/local',  # macOS 14+
-        '23'    => '/usr/local',  # macOS 14+
-        '24'    => '/usr/local',  # macOS 14+
-        default => fail("Unsupported macOS version: ${mac_version}"),
-      }
-
-      $exe_path = $mac_version ? {
-        '18'    => '/builds/scriptworker/bin/scriptworker',  # macOS 10.14
-        '19'    => '/builds/scriptworker/bin/scriptworker',  # macOS 10.15
-        '21'    => '/usr/local/builds/scriptworker/bin/scriptworker',  # macOS 14+
-        '23'    => '/usr/local/builds/scriptworker/bin/scriptworker',  # macOS 14+
-        '24'    => '/usr/local/builds/scriptworker/bin/scriptworker',  # macOS 14+
-        default => fail("Unsupported macOS version: ${mac_version}"),
-      }
+      $scriptworker_parent = '/usr/local'
+      $exe_path = "${scriptworker_parent}/builds/scriptworker/bin/scriptworker"
 
       # This is also set in common.yaml - things might break if this diverges.
       $builds_path = "${scriptworker_parent}/builds"
