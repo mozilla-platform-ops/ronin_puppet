@@ -153,11 +153,17 @@ class roles_profiles::profiles::mac_signing {
         },
       }
 
+      $puppet_branch = $role ? {
+        # Use adhoc signer for validating production features before releasing to all workers
+        'adhoc-prod' => 'master',
+        default      => 'macos-signer-latest',
+      }
+
       class { 'puppet::periodic':
         telegraf_user     => lookup('telegraf.user'),
         telegraf_password => lookup('telegraf.password'),
         puppet_repo       => 'https://github.com/mozilla-platform-ops/ronin_puppet.git',
-        puppet_branch     => 'macos-signer-latest',
+        puppet_branch     => $puppet_branch,
         meta_data         => {
           workerType    => $worker_type,
           workerGroup   => $worker_group,
