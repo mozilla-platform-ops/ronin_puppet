@@ -16,11 +16,8 @@ class roles_profiles::profiles::microsoft_tools {
 
       case $func {
         'builder':{
-          ## This class seems to timeout on the first run of a new VM
-          ## For now don't look for it after bootstrap.
-          if $facts['custom_win_bootstrap_stage'] != 'complete' and $facts['custom_win_os_arch'] != 'aarch64' {
-            include win_packages::dxsdk_jun10
-          }
+          # The DirectX SDK (June 2010) and the NetFx3 it needs are not used.
+          # Gecko builds on Server 2025 and ARM64 builders without them.
           include win_packages::binscope
           # Required by rustc (tooltool artefact)
           if $facts['custom_win_os_arch'] == 'aarch64' {
@@ -33,15 +30,9 @@ class roles_profiles::profiles::microsoft_tools {
           }
         }
         'tester':{
-          # Hardware testers don't need the windows sdk so skip installing them completely
-          if $facts['custom_win_location'] == 'azure' and $facts['custom_win_os_arch'] != 'aarch64' {
-            if $facts['custom_win_display_version'] in ['24H2', '25H2'] {
-              include win_packages::win_11_sdk
-            } else {
-              ## we still install win10 sdk on win11-64-2009
-              include win_packages::win_10_sdk
-            }
-          }
+          # Testers use only xperf from the Windows SDK (talos-xperf, Raptor ETW).
+          # WPTx64 (performance_tool_kit) installs it. Hardware testers have never
+          # had the full SDK.
           # VC++ Redist needed on enterprise images (not pre-installed like AVD)
           if $facts['custom_win_location'] == 'azure' {
             include win_packages::vc_redist_2022_x64
