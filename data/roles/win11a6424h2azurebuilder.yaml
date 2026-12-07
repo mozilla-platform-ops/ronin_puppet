@@ -12,4 +12,4 @@ win-worker:
   ## Replace windows. with win-worker.variant.
   variant:
     hg:
-      version: '6.2.1'
+      version: '7.2.6'
