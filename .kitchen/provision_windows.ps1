@@ -125,9 +125,25 @@ if (-not $AsSystem -and $currentIdentity -ne 'NT AUTHORITY\SYSTEM') {
     Invoke-AsSystem
 }
 
+# Match the production image build: worker-images runs Disable-AntiVirus before
+# Puppet. Without this, Defender scans every file the installers write, and
+# Kitchen timings overstate image build time.
+$avPreference = @(
+    @{ DisableArchiveScanning = $true }
+    @{ DisableBehaviorMonitoring = $true }
+    @{ DisableIOAVProtection = $true }
+    @{ DisableScanningNetworkFiles = $true }
+    @{ DisableScriptScanning = $true }
+    @{ ExclusionPath = @('C:\', 'D:\', 'Y:\', 'Z:\') }
+    @{ DisableRealtimeMonitoring = $true }
+)
+foreach ($avParams in $avPreference) {
+    try { Set-MpPreference @avParams -ErrorAction Stop } catch { Write-Host "Set-MpPreference failed: $_" }
+}
+
 # Install OpenVox agent
 Write-Host "Downloading OpenVox agent..."
-$msiUrl = "https://downloads.voxpupuli.org/windows/openvox8/openvox-agent-8.25.0-x64.msi"
+$msiUrl = "https://downloads.voxpupuli.org/windows/openvox9/openvox-agent-9.5.0-x64.msi"
 $msiPath = "C:\openvox-agent.msi"
 Invoke-WebRequest -Uri $msiUrl -OutFile $msiPath -UseBasicParsing
 
@@ -240,6 +256,11 @@ foreach ($stage in @('image', 'worker')) {
         Set-ItemProperty $roninKey -Name bootstrap_stage -Value 'complete'
     }
     Write-Host "Running puppet apply for role $env:PUPPET_ROLE ($stage)..."
+    $cpuOut = "C:\Windows\Temp\cpu-$stage.txt"
+    $cpuStop = "C:\Windows\Temp\cpu-$stage.stop"
+    $cpuSampler = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\ronin_puppet\.kitchen\cpu_sampler.ps1',
+        '-Out', $cpuOut, '-StopFile', $cpuStop)
     & "$puppetBin\puppet" apply `
         -e "include roles_profiles::roles::$env:PUPPET_ROLE" `
         '--modulepath=modules;r10k_modules' `
@@ -250,9 +271,22 @@ foreach ($stage in @('image', 'worker')) {
         '--no-usecacheonfailure' `
         '--detailed-exitcodes' `
         '--no-splay' `
-        '--show_diff'
-    if ($LASTEXITCODE -notin @(0, 2)) {
-        Write-Host "Puppet apply failed (exit code $LASTEXITCODE)."
+        '--show_diff' `
+        '--evaltrace' `
+        '--profile' `
+        '--summarize' `
+        '--logdest' "C:\Windows\Temp\puppet-$stage.log"
+    $puppetExit = $LASTEXITCODE
+    New-Item -ItemType File -Path $cpuStop -Force | Out-Null
+    $cpuSampler.WaitForExit(30000) | Out-Null
+    # --evaltrace and --profile make the log too large for the console. Print
+    # notices and errors, then the profile summary.
+    Get-Content "C:\Windows\Temp\puppet-$stage.log" | Where-Object { $_ -match '\((notice|warning|err|alert|emerg|crit)\)' }
+    & C:\ronin_puppet\.kitchen\puppet_profile.ps1 -Log "C:\Windows\Temp\puppet-$stage.log" -Label "$env:PUPPET_ROLE/$workerPoolId/$stage"
+    Write-Host "CPU time and disk I/O by process during the apply ($stage):"
+    Get-Content $cpuOut -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $_" }
+    if ($puppetExit -notin @(0, 2)) {
+        Write-Host "Puppet apply failed (exit code $puppetExit)."
         exit 1
     }
 }
