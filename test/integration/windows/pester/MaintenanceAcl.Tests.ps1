@@ -2,6 +2,6 @@
 
 Describe 'Maintenance ACLs' -Tag IntegrationTests {
     It 'protects maintenance directories' {
-        & 'C:\ronin_puppet\test\windows_maintenance.ps1'
+        & "$RoninSource/test/windows_maintenance.ps1"
     }
 }
