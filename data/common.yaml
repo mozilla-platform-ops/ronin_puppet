@@ -127,7 +127,7 @@ scriptworker_users:
       dmg_prefix: "prod"
       cot_product: "thunderbird"
       widevine_filename: "widevine_prod.crt"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
   ff-prod:
     cltbld:
@@ -143,7 +143,7 @@ scriptworker_users:
       dmg_prefix: "prod"
       cot_product: "firefox"
       widevine_filename: "widevine_prod.crt"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
   vpn-prod:
     cltbld:
@@ -155,7 +155,7 @@ scriptworker_users:
         - mac_sign_pkg
       dmg_prefix: "prod"
       cot_product: "mozillavpn"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
   adhoc-prod:
     cltbld:
@@ -173,7 +173,7 @@ scriptworker_users:
       dmg_prefix: "prod"
       cot_product: "adhoc"
       widevine_filename: "widevine_prod.crt"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
   enterprise-prod:
     cltbld:
@@ -189,7 +189,7 @@ scriptworker_users:
       dmg_prefix: "prod"
       cot_product: "enterprise"
       widevine_filename: "widevine_prod.crt"
-      keychain_filename: "mozilla.20240328.keychain"
+      keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
 
 scriptworker_config:
@@ -197,7 +197,7 @@ scriptworker_config:
         sign_chain_of_trust: true
         verify_chain_of_trust: true
         verify_cot_signature: true
-        scriptworker_scripts_revision: "ce93a3738523e29f01baeef9d6ded446d7fc6bec"
+        scriptworker_scripts_revision: "28dd210295bb20e31f5779a3ae4d520e1014c35f"
         # Pins both the uv-managed interpreter and the venvs built from it. A bump
         # here rebuilds every scriptworker venv on the next puppet run.
         python_version: "3.14.6"
