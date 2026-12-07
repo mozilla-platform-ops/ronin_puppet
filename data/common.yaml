@@ -145,6 +145,10 @@ scriptworker_users:
       widevine_filename: "widevine_prod.crt"
       keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
+      provision_profiles:
+        - orgmozillafirefox.provisionprofile
+        - orgmozillafirefoxdeveloperedition.provisionprofile
+        - orgmozillanightly.provisionprofile
   vpn-prod:
     cltbld:
       home: /builds/scriptworker
@@ -157,6 +161,10 @@ scriptworker_users:
       cot_product: "mozillavpn"
       keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
+      provision_profiles:
+        - orgmozillamacosFirefoxVPN.provisionprofile
+        - orgmozillamacosFirefoxVPNloginitem.provisionprofile
+        - orgmozillamacosFirefoxVPNnetworkextension.provisionprofile
   adhoc-prod:
     cltbld:
       home: /builds/scriptworker
@@ -191,6 +199,8 @@ scriptworker_users:
       widevine_filename: "widevine_prod.crt"
       keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
+      provision_profiles:
+        - orgmozillafirefoxenterprise.provisionprofile
 
 scriptworker_config:
     _: &defaults
