@@ -31,12 +31,12 @@ end
 if os.family == 'debian' && os.release.start_with?('18.04')
   describe command('hg --version') do
     its(:exit_status) { should eq 0 }
-    its(:stdout) { should match /version 6.4.5/ }
+    its(:stdout) { should match /version 7.2.6/ }
   end
 elsif os.family == 'debian' && os.release.start_with?('22.04')
   describe command('hg --version') do
     its(:exit_status) { should eq 0 }
-    its(:stdout) { should match /version 6.4.5/ }
+    its(:stdout) { should match /version 7.2.6/ }
   end
 elsif os.family == 'debian' && os.release.start_with?('24.04')
   describe command('hg --version') do

@@ -19,7 +19,7 @@ class linux_packages::python3_mercurial {
         # install via linux_packages/manifests/mercurial.pp
       } elsif $facts['os']['release']['full'] in ['18.04', '20.04', '22.04'] {
         package { 'python3-mercurial':
-          ensure   => '6.4.5',
+          ensure   => '7.2.6',
           name     => 'mercurial',
           provider => pip3,
           require  => Class['linux_packages::py3'],
