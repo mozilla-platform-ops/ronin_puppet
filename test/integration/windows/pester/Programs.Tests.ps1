@@ -96,10 +96,16 @@ Describe 'Programs' -Tag IntegrationTests {
                 'C:\generic-worker\livelog.exe'
             ) {
                 Test-Path $_ | Should-BeTrue
+                if ($Role -eq 'win116424h2hwalpha' -and $_ -eq 'C:\generic-worker\generic-worker.exe') {
+                    (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant() |
+                        Should-BeString 'bd7654073fa6e49b1486f8b5f6791c59db5a05b1bd76c84f277cc4dda4790604'
+                    return
+                }
                 # ARM binaries write startup diagnostics to stderr. Redirect before PowerShell 5.1 sees them.
                 $version = cmd.exe /c "`"$_`" --short-version 2>nul"
                 $LASTEXITCODE | Should-Be 0
-                $version | Should-BeString (Get-HieraValue 'win-worker.variant.taskcluster.version', 'windows.taskcluster.version')
+                $defaultVersionKey = if ($Role -eq 'win116424h2hwalpha') { 'windows.taskcluster.hw_version' } else { 'windows.taskcluster.version' }
+                $version | Should-BeString (Get-HieraValue 'win-worker.variant.taskcluster.version', $defaultVersionKey)
             }
         }
     }
