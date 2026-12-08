@@ -10,10 +10,10 @@
 #
 # NOTE: the signer *flavor* (dep / ff-prod / tb-prod / ...) is NOT chosen by this
 # role. roles_profiles::profiles::mac_signing derives it from the hostname, and
-# its `default` case is 'ff-prod'. A VM running this role MUST be named to match
-# /^dep-mac-v(3|4)-signing\d+/ or it will silently configure itself as a
-# production Firefox signer. See mac/signer14/set_hostname.sh in macos-vms,
-# which fails closed rather than allow that.
+# fails the run when the hostname matches no flavor. A VM running this role MUST
+# be named to match /^dep-mac-v4-signing\d+/ or it will either fail or configure
+# itself as another (production) signer flavor. See mac/signer14/set_hostname.sh
+# in macos-vms, which fails closed rather than allow that.
 class roles_profiles::roles::mac_v4_signing_dep_vms {
   # Excluded: roles_profiles::profiles::hardware
   #   It calls macos_utils::assert_firmware, which fail()s unless

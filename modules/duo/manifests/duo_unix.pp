@@ -65,15 +65,8 @@ class duo::duo_unix (
         }
 
         $duo_require = Exec['install_duo_unix_pkg']
-    } elsif $mac_version == '18' or $mac_version == '19' {
-        # macOS 10.14 and 10.15
-        include packages::openssl
-        include packages::duo_unix
-
-        # Use package-based requirement
-        $duo_require = Class['packages::duo_unix']
-    } elsif versioncmp($mac_version, '21') {
-        # macOS 14+
+    } elsif versioncmp($mac_version, '23') >= 23 {
+        # Darwin v23 => MacOS 14.8 Sonoma
         notify { "Detected macOS ${mac_version}, treating as 14+":
             message => 'Installing Duo Unix with macOS 14+ script.',
         }
