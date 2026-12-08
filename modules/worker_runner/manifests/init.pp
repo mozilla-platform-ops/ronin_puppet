@@ -151,11 +151,15 @@ class worker_runner (
                 $group        = 'wheel'
                 $launch_plist = '/Library/LaunchDaemons/org.mozilla.worker-runner.plist'
                 $stale_launch_plist = "/Users/${task_user}/Library/LaunchAgents/org.mozilla.worker-runner.plist"
+                # The multiuser engine refuses to start unless every directory
+                # above its signing key is root-owned and not group/other writable.
+                $data_dir_mode = '0755'
             } else {
                 $owner        = $task_user
                 $group        = 'staff'
                 $launch_plist = "/Users/${task_user}/Library/LaunchAgents/org.mozilla.worker-runner.plist"
                 $stale_launch_plist = '/Library/LaunchDaemons/org.mozilla.worker-runner.plist'
+                $data_dir_mode = undef
             }
 
             # Determine architecture
@@ -261,9 +265,19 @@ class worker_runner (
                 }
             }
 
-            # Create worker data dir
+            # Create worker data dir. For multiuser, it and /opt hold the
+            # signing key path, so pin them to root-owned 0755.
+            if $generic_worker_engine =~ /^multiuser/ {
+                file { '/opt':
+                    ensure => 'directory',
+                    mode   => '0755',
+                    owner  => 'root',
+                    group  => 'wheel',
+                }
+            }
             file { $data_dir:
                 ensure => 'directory',
+                mode   => $data_dir_mode,
                 owner  => $owner,
                 group  => $group,
             }
