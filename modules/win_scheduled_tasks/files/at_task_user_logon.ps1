@@ -636,7 +636,7 @@ switch ($os_version) {
         # Signal complete
         try {
             $readyValue = '1'
-            if ($ronin.worker_pool_id -eq 'win11-64-24h2-hw-perf-debug') {
+            if ($ronin.worker_pool_id -match '^win[0-9]+-.*-hw(?:-|$)') {
                 $bootTime = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
                 $readyValue = "$($bootTime.ToFileTimeUtc())"
             }
