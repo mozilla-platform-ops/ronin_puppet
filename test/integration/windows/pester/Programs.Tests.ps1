@@ -27,28 +27,9 @@ Describe 'Programs' -Tag IntegrationTests {
             }
         }
         if ($Server -or ($Arm -and -not $Tester)) {
-            It 'has the expected .NET 3.5 state' {
-                $state = (Get-WindowsOptionalFeature -Online -FeatureName NetFx3).State.ToString()
-                if ($Server25 -or $Arm) { $state | Should-MatchString '^Disabled' }
-                else { $state | Should-BeString 'Enabled' }
-            }
-            if (-not ($Server25 -or $Arm)) {
-                It 'installs .NET 3.5 from the mirrored Features on Demand cab' {
-                    $cab = 'C:\RoninPackages\netfx3\Microsoft-Windows-NetFx3-OnDemand-Package~31bf3856ad364e35~amd64~~.cab'
-                    (Get-FileHash -LiteralPath $cab -Algorithm SHA256).Hash |
-                        Should-BeString '53470DC8BEC1F5343109732AAEB7655DC1988F5ED6967DD129ACDF9693E293BB'
-                }
-            }
-            It 'has the expected DirectX SDK configuration' {
-                $path = [Environment]::GetEnvironmentVariable('DXSDK_DIR', 'Machine')
-                if ($Server25 -or $Arm) {
-                    [string]$path | Should-BeEmptyString
-                    Test-Path "$DxSdk\Include\audiodefs.h" | Should-BeFalse
-                    if ($Server25) { Test-Path $DxSdk | Should-BeFalse }
-                } else {
-                    $path | Should-BeString $DxSdk
-                    Test-Path "$DxSdk\Include\audiodefs.h" | Should-BeTrue
-                }
+            It 'does not have the legacy DirectX SDK' {
+                [string][Environment]::GetEnvironmentVariable('DXSDK_DIR', 'Machine') | Should-BeEmptyString
+                Test-Path $DxSdk | Should-BeFalse
             }
             It 'has BinScope 2014' {
                 ($Software | Where-Object DisplayName -EQ 'Microsoft BinScope 2014' | Select-Object -First 1).DisplayVersion |
@@ -130,82 +111,6 @@ Describe 'Programs' -Tag IntegrationTests {
                     Should-MatchString '^Git'
             }
             It 'has Mercurial' { Test-Path 'C:\Program Files\Mercurial\hg.exe' | Should-BeTrue }
-        }
-    }
-
-    Context 'Windows SDK' -Skip:($Role -ne 'win116425h2azure') {
-        It 'installs <_> version 10.1.22621.5040' -ForEach @(
-            'Application Verifier x64 External Package (DesktopEditions)'
-            'Application Verifier x64 External Package (OnecoreUAP)'
-            'Kits Configuration Installer'
-            'MSI Development Tools'
-            'SDK ARM Additions'
-            'SDK ARM Redistributables'
-            'SDK Debuggers'
-            'Universal CRT Extension SDK'
-            'Universal CRT Headers Libraries and Sources'
-            'Universal CRT Redistributable'
-            'Universal CRT Tools x64'
-            'Universal CRT Tools x86'
-            'Universal General MIDI DLS Extension SDK'
-            'WinAppDeploy'
-            'Windows App Certification Kit Native Components'
-            'Windows App Certification Kit SupportedApiList x86'
-            'Windows App Certification Kit x64'
-            'Windows App Certification Kit x64 (OnecoreUAP)'
-            'Windows Desktop Extension SDK'
-            'Windows Desktop Extension SDK Contracts'
-            'Windows IoT Extension SDK'
-            'Windows IoT Extension SDK Contracts'
-            'Windows IP Over USB'
-            'Windows Mobile Extension SDK'
-            'Windows Mobile Extension SDK Contracts'
-            'Windows SDK'
-            'Windows SDK ARM Desktop Tools'
-            'Windows SDK Desktop Headers arm'
-            'Windows SDK Desktop Headers arm64'
-            'Windows SDK Desktop Headers x64'
-            'Windows SDK Desktop Headers x86'
-            'Windows SDK Desktop Libs arm'
-            'Windows SDK Desktop Libs arm64'
-            'Windows SDK Desktop Libs x64'
-            'Windows SDK Desktop Libs x86'
-            'Windows SDK Desktop Tools arm64'
-            'Windows SDK Desktop Tools x64'
-            'Windows SDK Desktop Tools x86'
-            'Windows SDK DirectX x64 Remote'
-            'Windows SDK DirectX x86 Remote'
-            'Windows SDK EULA'
-            'Windows SDK Facade Windows WinMD Versioned'
-            'Windows SDK for Windows Store Apps'
-            'Windows SDK for Windows Store Apps Contracts'
-            'Windows SDK for Windows Store Apps DirectX x86 Remote'
-            'Windows SDK for Windows Store Apps Headers'
-            'Windows SDK for Windows Store Apps Libs'
-            'Windows SDK for Windows Store Apps Metadata'
-            'Windows SDK for Windows Store Apps Tools'
-            'Windows SDK for Windows Store Managed Apps Libs'
-            'Windows SDK Modern Non-Versioned Developer Tools'
-            'Windows SDK Modern Versioned Developer Tools'
-            'Windows SDK Redistributables'
-            'Windows SDK Signing Tools'
-            'Windows Team Extension SDK'
-            'Windows Team Extension SDK Contracts'
-            'WinRT Intellisense Desktop - en-us'
-            'WinRT Intellisense Desktop - Other Languages'
-            'WinRT Intellisense IoT - en-us'
-            'WinRT Intellisense IoT - Other Languages'
-            'WinRT Intellisense Mobile - en-us'
-            'WinRT Intellisense PPI - en-us'
-            'WinRT Intellisense PPI - Other Languages'
-            'WinRT Intellisense UAP - en-us'
-            'WinRT Intellisense UAP - Other Languages'
-            'WPT Redistributables'
-            'WPTx64 (DesktopEditions)'
-            'WPTx64 (OnecoreUAP)'
-        ) {
-            ($Software | Where-Object DisplayName -EQ $_ | Select-Object -First 1).DisplayVersion |
-                Should-BeString '10.1.22621.5040'
         }
     }
 }

@@ -125,9 +125,25 @@ if (-not $AsSystem -and $currentIdentity -ne 'NT AUTHORITY\SYSTEM') {
     Invoke-AsSystem
 }
 
+# Match the production image build: worker-images runs Disable-AntiVirus before
+# Puppet. Without this, Defender scans every file the installers write, and
+# Kitchen timings overstate image build time.
+$avPreference = @(
+    @{ DisableArchiveScanning = $true }
+    @{ DisableBehaviorMonitoring = $true }
+    @{ DisableIOAVProtection = $true }
+    @{ DisableScanningNetworkFiles = $true }
+    @{ DisableScriptScanning = $true }
+    @{ ExclusionPath = @('C:\', 'D:\', 'Y:\', 'Z:\') }
+    @{ DisableRealtimeMonitoring = $true }
+)
+foreach ($avParams in $avPreference) {
+    try { Set-MpPreference @avParams -ErrorAction Stop } catch { Write-Host "Set-MpPreference failed: $_" }
+}
+
 # Install OpenVox agent
 Write-Host "Downloading OpenVox agent..."
-$msiUrl = "https://downloads.voxpupuli.org/windows/openvox8/openvox-agent-8.25.0-x64.msi"
+$msiUrl = "https://downloads.voxpupuli.org/windows/openvox9/openvox-agent-9.5.0-x64.msi"
 $msiPath = "C:\openvox-agent.msi"
 Invoke-WebRequest -Uri $msiUrl -OutFile $msiPath -UseBasicParsing
 

@@ -306,7 +306,6 @@ $apps = @{
 # call takes about a second, and there are about 30 apps.
 $provisioned = @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue)
 $installed = @(Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue)
-$currentUser = @(Get-AppxPackage -ErrorAction SilentlyContinue)
 
 foreach ($Key in $apps.Keys) {
     $pattern = "*{0}*" -f $Key
@@ -321,12 +320,6 @@ foreach ($Key in $apps.Keys) {
     if ($match) {
         Write-Host "Removing [All Users] $Key - $($apps[$Key].Description)"
         $match | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue
-    }
-
-    $match = @($currentUser | Where-Object { $_.Name -like $pattern })
-    if ($match) {
-        Write-Host "Attempting to remove $Key - $($apps[$Key].Description)"
-        $match | Remove-AppxPackage -ErrorAction SilentlyContinue | Out-Null
     }
 }
 

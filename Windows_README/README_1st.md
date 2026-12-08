@@ -180,7 +180,7 @@ modules/win_shared/facts.d
 
 `/modules/win_shared/facts.d/facts_win.ps1` produces the custom Windows facts. It writes one `name=value` line for each fact to stdout.
 
-Keep all facts in this one script. Facter starts a new PowerShell process for each script. Only add facts that Puppet code uses, and avoid slow calls such as unfiltered WMI queries and external programs.
+Keep all facts in this one script. Facter starts a new PowerShell process for each script. Only add facts that Puppet code uses, and avoid slow calls such as unfiltered WMI queries and external programs. The script must run in less than 5 seconds.
 
 To see the facts and the time on a node:
 

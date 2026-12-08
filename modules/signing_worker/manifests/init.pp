@@ -22,9 +22,11 @@ define signing_worker (
   String $worker_id_suffix = '',
   String $group = 'staff',
   Variant[String, Undef] $ed_key_filename = undef,
+  Array[String] $provision_profiles = [],
 ) {
   $virtualenv_dir           = "${scriptworker_base}/.venv"
   $certs_dir                = "${scriptworker_base}/certs"
+  $provision_profiles_dir   = "${scriptworker_base}/provisionprofiles"
   $requirements             = "${scriptworker_base}/requirements.txt"
   $scriptworker_config_file = "${scriptworker_base}/scriptworker.yaml"
   $script_config_file       = "${scriptworker_base}/script_config.yaml"
@@ -74,6 +76,25 @@ define signing_worker (
     owner  => $user,
     group  => $group,
     mode   => '0700',
+  }
+
+  # iscript resolves a task's provisioning-profile-config entries by filename
+  # in the parent of its work_dir, which is this directory. It copies each
+  # profile into the signed app with copy2, so the mode set here ships inside
+  # the app bundle: keep it world-readable.
+  file { $provision_profiles_dir:
+    ensure => 'directory',
+    owner  => $user,
+    group  => $group,
+    mode   => '0755',
+  }
+  $provision_profiles.each |String $profile| {
+    file { "${provision_profiles_dir}/${profile}":
+      source => "puppet:///modules/signing_worker/${profile}",
+      owner  => $user,
+      group  => $group,
+      mode   => '0644',
+    }
   }
 
   $tc_scope_prefix = $cot_product ? {

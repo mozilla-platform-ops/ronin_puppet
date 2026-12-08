@@ -130,7 +130,7 @@ platforms:
       <<: *windows_driver_defaults
       machine_size: 'Standard_D32ads_v7'
       spot_instance: true
-      image_urn: MicrosoftWindowsServer:WindowsServer:2025-datacenter-azure-edition:latest
+      image_urn: MicrosoftWindowsServer:WindowsServer:2025-datacenter-g2:latest
       azure_resource_group_name: ronin-puppet-test-kitchen-win2025-64-24h2
       use_ephemeral_osdisk: false
       winrm_powershell_script: |-
@@ -147,7 +147,7 @@ platforms:
   - name: win2025-64-24h2-core
     driver:
       <<: *win2025_driver
-      image_urn: MicrosoftWindowsServer:WindowsServer:2025-datacenter-azure-edition-core:latest
+      image_urn: MicrosoftWindowsServer:WindowsServer:2025-datacenter-core-g2:latest
       azure_resource_group_name: ronin-puppet-test-kitchen-win2025-64-24h2-core
     transport: *win2025_transport
   - name: win10-64-2009
