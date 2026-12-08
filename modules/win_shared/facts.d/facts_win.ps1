@@ -70,7 +70,11 @@ $workerPoolId = if ($ronin) { $ronin.worker_pool_id } else { $null }
 $facts.custom_win_role = if ($ronin) { $ronin.role } else { $null }
 $facts.custom_win_worker_pool_id = $workerPoolId
 $facts.custom_win_gpu = if ($workerPoolId -like '*gpu*') { 'yes' } else { 'no' }
-if ($ronin) { $facts.custom_win_bootstrap_stage = $ronin.bootstrap_stage }
+if ($ronin) {
+    $facts.custom_win_bootstrap_stage = $ronin.bootstrap_stage
+    # The Windows Hiera hierarchy and GPG file selection still consume this fact.
+    $facts.custom_win_gw_workertype = $ronin.workerType
+}
 
 # Drives
 if (Test-Path 'D:\') { $facts.custom_win_d_drive = 'exists' }

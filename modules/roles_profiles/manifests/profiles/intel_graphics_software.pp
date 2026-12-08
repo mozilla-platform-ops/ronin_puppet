@@ -12,14 +12,20 @@
 # roles declare this profile with ensure => 'absent'.
 class roles_profiles::profiles::intel_graphics_software (
   Enum['present','absent'] $ensure = lookup('windows.intel_graphics_software.ensure'),
+  Boolean $split_install = false,
 ) {
   case $facts['os']['name'] {
     'Windows': {
+      $driver_version = $split_install ? {
+        true    => lookup('windows.driver.gfx.version'),
+        default => undef,
+      }
       class { 'win_intel_graphics_software':
         ensure          => $ensure,
         installer_path  => lookup('windows.intel_graphics_software.installer_path'),
         service_name    => lookup('windows.intel_graphics_software.service_name'),
         fail_if_missing => lookup('windows.intel_graphics_software.fail_if_missing'),
+        driver_version  => $driver_version,
       }
     }
     default: {
