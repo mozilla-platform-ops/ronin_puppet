@@ -110,7 +110,13 @@ Describe 'Programs' -Tag IntegrationTests {
                 ($Software | Where-Object DisplayName -Match '^Git' | Select-Object -First 1).DisplayName |
                     Should-MatchString '^Git'
             }
-            It 'has Mercurial' { Test-Path 'C:\Program Files\Mercurial\hg.exe' | Should-BeTrue }
+            It 'has the configured Mercurial version' {
+                Test-Path 'C:\Program Files\Mercurial\hg.exe' | Should-BeTrue
+                $output = & 'C:\Program Files\Mercurial\hg.exe' --version
+                $LASTEXITCODE | Should-Be 0
+                $version = ($output | Select-String '\(version ([^)]+)\)' | Select-Object -First 1).Matches[0].Groups[1].Value
+                $version | Should-BeString (Get-HieraValue 'win-worker.variant.hg.version', 'windows.hg.version')
+            }
         }
     }
 }
