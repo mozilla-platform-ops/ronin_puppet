@@ -243,6 +243,24 @@ class worker_runner (
                 ],
             }
 
+            # Plain multiuser (the builders) pins one task user for the host's life:
+            # with numberOfTasksToRun 1, generic-worker reuses next-task-user.json
+            # forever and never creates another user (bug 1952130). generic-worker
+            # >= ~101 runs tasks through a launch agent that it installs only when
+            # it creates a user, so a user made by an older version has none and
+            # the worker waits for it until it times out, every boot. Drop the
+            # pinned user when the binary changes: generic-worker then creates a
+            # new one with its launch agent, sets autologin and exits for the
+            # reboot, and its purge of old task users deletes the previous one.
+            # Not on multiuser-static, whose next-task-user.json is managed below.
+            if $generic_worker_engine == 'multiuser' {
+                exec { 'reset-pinned-task-user-on-version-change':
+                    command     => "/bin/rm -f ${data_dir}/next-task-user.json ${data_dir}/current-task-user.json",
+                    refreshonly => true,
+                    subscribe   => File['/usr/local/bin/generic-worker-multiuser'],
+                }
+            }
+
             # Create worker data dir
             file { $data_dir:
                 ensure => 'directory',
