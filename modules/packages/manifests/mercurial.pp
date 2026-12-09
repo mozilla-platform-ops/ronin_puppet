@@ -3,7 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 class packages::mercurial (
-  String $version = '6.4.5',
+  String $version = '7.2.6',
 ) {
   require packages::python3
   require macos_xcode_tools
