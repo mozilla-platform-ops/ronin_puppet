@@ -1,12 +1,12 @@
 GIT
-  remote: https://github.com/mozilla-platform-ops/kitchen-azurerm.git
-  revision: 717e615bed74421e90cb69e9aa63155517a31043
+  remote: https://github.com/test-kitchen/kitchen-azurerm.git
+  revision: 75472f03dc55e9b80133c1fc001bea07848e80e7
   branch: main
   specs:
     kitchen-azurerm (2.4.0)
       inifile (~> 3.0, >= 3.0.0)
       sshkey (>= 1.0.0, < 4)
-      test-kitchen (>= 3.0, < 5.0)
+      test-kitchen (>= 3.0, < 6.0)
 
 GIT
   remote: https://github.com/test-kitchen/kitchen-docker.git
