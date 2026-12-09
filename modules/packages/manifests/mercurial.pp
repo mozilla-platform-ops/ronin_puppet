@@ -29,7 +29,7 @@ class packages::mercurial (
   # Install Mercurial using Python 3.11's pip3
   exec { 'install_mercurial_py311':
     command => "/Library/Frameworks/Python.framework/Versions/3.11/bin/pip3 install mercurial==${version} --use-pep517",
-    unless  => "/Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -c 'import mercurial; assert mercurial.__version__ == \"${version}\"'",
+    unless  => "/Library/Frameworks/Python.framework/Versions/3.11/bin/python3 -c 'from mercurial.__version__ import version; assert version == \"${version}\"'",
     path    => ['/bin', '/usr/bin', '/usr/local/bin', '/Library/Frameworks/Python.framework/Versions/3.11/bin'],
     require => [Class['packages::python3'], Class['macos_xcode_tools']],
   }
