@@ -27,7 +27,7 @@ trap 'rm -f "$attempt_log"' EXIT
 
 is_temporary_apt_failure() {
   grep -Eiq \
-    'Hash Sum mismatch|Temporary failure resolving|Could not connect to|Unable to connect to|Connection (timed out|failed|reset)' \
+    'Hash Sum mismatch|Temporary failure resolving|Could not connect to|Unable to connect to|Connection (timed out|failed|reset)|Failed to fetch .* 404[[:space:]]+Not Found' \
     "$1"
 }
 
