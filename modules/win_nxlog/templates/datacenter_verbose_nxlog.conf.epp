@@ -135,3 +135,7 @@ LogFile   %ROOT%\data\nxlog.log
 <Route nxlog_<%= $facts[custom_win_mozspace] %>_aggregator>
   Path nxlog => <%= $facts[custom_win_mozspace] %>_aggregator
 </Route>
+
+<% if $facts['custom_win_role'] != 'win116424h2hwbake' { -%>
+<%= epp('win_nxlog/deployment_timing.conf.epp', { 'aggregator' => "${facts[custom_win_mozspace]}_aggregator" }) -%>
+<% } -%>

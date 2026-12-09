@@ -21,9 +21,9 @@
 #
 # It never downloads. The installer lives in hardwareimaging, which is Entra-only (an
 # anonymous GET returns 409) and deployed NUCs have no Azure identity, so prepare-base-vhdx
-# stages the file into the golden WIM at C:\extras. Note the installer is run WITHOUT
-# --noExtras - that flag is precisely what skips
-# Resources/Extras/IntelGraphicsSoftware_<ver>_Release.exe.
+# stages the file into the golden WIM at C:\extras. Perf-debug uses the signed
+# driver packages and companion installer separately, with the bundle as a fallback.
+# The bundle runs without --noExtras so it installs the companion software.
 #
 # WHY NOT AT BAKE: rc=1008 in the GPU-less Hyper-V build guest (rc=1001 + service Running
 # on real NUC13 hardware), and the MSIX installs per-user, which sysprep /generalize
@@ -35,11 +35,14 @@ param(
     [string] $InstallerPath  = 'C:\extras\gfx_win_*.exe',
     [string] $ServiceName    = 'IntelGraphicsSoftwareService',
     [string] $PackageMatch   = 'IntelArcSoftware|IntelGraphicsSoftware',
+    [ValidatePattern('^[0-9]+\.[0-9]+$')]
+    [string] $DriverVersion,
+    [switch] $CheckOnly,
     # Best-effort by default: a missing installer must not fail the whole catalog.
     [switch] $FailIfMissing
 )
 
-$Script:Version = 'install_intel_graphics_software.ps1 2026-08-26 v2'
+$Script:Version = 'install_intel_graphics_software.ps1 2026-12-04 v3'
 
 function Write-Log {
     param (
@@ -88,6 +91,62 @@ function Get-GraphicsSoftwareService {
     [CmdletBinding()]
     param([string] $Name)
     return (Get-Service -Name $Name -ErrorAction SilentlyContinue)
+}
+
+function Test-IntelGraphicsDriver {
+    param([string] $Version)
+
+    $adapter = Get-CimInstance Win32_VideoController -ErrorAction Stop |
+        Where-Object { $_.PNPDeviceID -like 'PCI\VEN_8086&*' -and $_.DriverVersion -like "*.$Version" -and $_.Status -eq 'OK' } |
+        Select-Object -First 1
+    return [bool]$adapter
+}
+
+function Install-IntelGraphicsComponents {
+    param([IO.FileInfo] $Bundle, [string] $Version, [string] $ServiceName, [bool] $DriverReady)
+
+    $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+    if (-not (Test-Path -LiteralPath $sevenZip -PathType Leaf)) { throw '7-Zip is unavailable.' }
+    $pnputil = Join-Path $env:SystemRoot 'System32\pnputil.exe'
+    $stage = Join-Path ([IO.Path]::GetTempPath()) ("intel-gfx-" + [guid]::NewGuid())
+    $needsApp = -not (Get-GraphicsSoftwareService -Name $ServiceName)
+    $components = @()
+    if (-not $DriverReady) { $components += 'Graphics\*' }
+    if ($needsApp) { $components += 'Resources\Extras\IntelGraphicsSoftware_*_Release.exe' }
+
+    New-Item -Path $stage -ItemType Directory -ErrorAction Stop | Out-Null
+    try {
+        & $sevenZip x "-o$stage" -y -- $Bundle.FullName @components | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Intel package extraction exited with $LASTEXITCODE." }
+        if ($needsApp) {
+            $apps = @(Get-ChildItem -Path (Join-Path $stage 'Resources\Extras\IntelGraphicsSoftware_*_Release.exe') -File -ErrorAction Stop)
+            if ($apps.Count -ne 1) { throw 'Expected one Intel Graphics Software installer.' }
+        }
+        if (-not $DriverReady) {
+            $inf = Join-Path $stage 'Graphics\*.inf'
+            & $pnputil /add-driver $inf /subdirs /install | Out-Null
+            if ($LASTEXITCODE -notin 0, 3010 -or -not (Test-IntelGraphicsDriver -Version $Version)) {
+                throw "PnPUtil exit $LASTEXITCODE. Could not verify active Intel driver $Version."
+            }
+        }
+        if ($needsApp) {
+            $app = Start-Process -FilePath $apps[0].FullName -ArgumentList '-s', '-norestart' -Wait -PassThru -ErrorAction Stop
+            if ($app.ExitCode -notin 0, 3010) {
+                throw "Intel Graphics Software exited with $($app.ExitCode)."
+            }
+        }
+        if (-not (Get-GraphicsSoftwareService -Name $ServiceName)) {
+            throw "Intel Graphics Software service '$ServiceName' is missing."
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if ($CheckOnly) {
+    if ((Get-GraphicsSoftwareService -Name $ServiceName) -and (Test-IntelGraphicsDriver -Version $DriverVersion)) { exit 0 }
+    exit 1
 }
 
 $ErrorActionPreference = 'Continue'
@@ -144,7 +203,12 @@ if ($Ensure -eq 'absent') {
 
 # --------------------------------------------------------------- Ensure present
 $svc = Get-GraphicsSoftwareService -Name $ServiceName
-if ($svc) {
+$driverReady = $false
+if ($DriverVersion) {
+    try { $driverReady = Test-IntelGraphicsDriver -Version $DriverVersion }
+    catch { Write-Log -message "intel_graphics_software :: driver inventory failed: $($_.Exception.Message)" -severity 'WARN' }
+}
+if ($svc -and (-not $DriverVersion -or $driverReady)) {
     Write-Log -message ("intel_graphics_software :: {0} already present (start={1} status={2}); nothing to do" -f `
         $ServiceName, $svc.StartType, $svc.Status) -severity 'DEBUG'
     if ($svc.Status -ne 'Running') {
@@ -159,7 +223,8 @@ if ($svc) {
     exit 0
 }
 
-$installer = Get-ChildItem -Path $InstallerPath -ErrorAction SilentlyContinue |
+$installer = Get-ChildItem -Path $InstallerPath -File -ErrorAction SilentlyContinue |
+    Where-Object { -not $DriverVersion -or $_.BaseName -eq "gfx_win_$DriverVersion" } |
     Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
 if (-not $installer) {
@@ -175,6 +240,16 @@ if (-not $installer) {
 }
 
 Write-Log -message ("intel_graphics_software :: installing from {0} ({1:n0} bytes)" -f $installer.FullName, $installer.Length) -severity 'INFO'
+
+if ($DriverVersion) {
+    try {
+        Install-IntelGraphicsComponents -Bundle $installer -Version $DriverVersion -ServiceName $ServiceName -DriverReady $driverReady
+        Write-Log -message "intel_graphics_software :: split install complete (driver $DriverVersion, service $ServiceName registered)" -severity 'INFO'
+        exit 0
+    } catch {
+        Write-Log -message "intel_graphics_software :: split install failed, trying the full bundle: $($_.Exception.Message)" -severity 'WARN'
+    }
+}
 
 # -s silent, -f force. NO --noExtras: the Extras folder is exactly where
 # IntelGraphicsSoftware_<ver>_Release.exe lives.

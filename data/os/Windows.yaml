@@ -96,7 +96,6 @@ windows:
   # Mozilla-Build
   mozilla_build:
     version: '4.1'
-    hg_version: '6.2.1'
     py3_pip_version: '26.2.2'
     zstandard_version: '0.19.0'
     psutil_version: '5.9.4'
@@ -127,7 +126,7 @@ windows:
     name: "573.96_grid_win10_win11_server2022_server2025_dch_64bit_international_azure_swl"
     display_name: "NVIDIA Graphics Driver 573.96"
   hg:
-    version: '6.9'
+    version: '7.2.6'
   nssm:
     version: '2.24'
   vac:
