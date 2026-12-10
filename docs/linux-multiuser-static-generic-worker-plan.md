@@ -87,7 +87,7 @@ the task process.
 - `modules/worker_runner/templates/com.mozilla.genericworker.launchagent.plist.erb`
 - `data/roles/gecko_t_osx_1500_m4.yaml`
 
-## Current Linux design
+## Linux design before the v115 upgrade
 
 Ubuntu 24.04 Talos workers currently install Generic Worker v88.0.2 using the
 `generic-worker-insecure` release asset, installed as
@@ -143,21 +143,20 @@ subcommand. The controller can launch the task command directly as `cltbld`.
 | Phase | Status | Notes |
 |---|---|---|
 | 1. Ubuntu 24.04 X11 canary | In progress | This branch selects static mode for the existing 24.04 X11 role; hosts must be pointed at the branch and assigned to the intended canary worker pool. |
-| 2. Engine selection | Complete | Commit `1b6524f0` adds an inert selectable-engine path. No role opts in. |
-| 3. Root-owned control-plane directory | Complete | Commit `0fc7bc6e` adds root-only static-mode state. No role opts in. |
-| 4. Root systemd service | Complete | Commit `0fc7bc6e` adds the root-owned service, removes GNOME autostart in static mode, and performs the inverse cleanup in simple mode. |
-| 5. Root-safe wrapper | Complete | Commit `0fc7bc6e` adds a separate root-only wrapper and root-owned lifecycle state, rather than the legacy `cltbld`-state wrapper. |
+| 2. Engine selection | Complete | The X11 role selects the v115.0.1 multiuser asset. |
+| 3. Root-owned control-plane directory | Complete | Static startup uses root-only state in `/var/lib/generic-worker`. |
+| 4. Root systemd service | Complete | Static mode starts the root-owned service and removes GNOME worker autostart. Simple mode restores GNOME autostart. |
+| 5. Root-safe wrapper | Complete | The root launcher waits for Puppet, runs Generic Worker directly on v115+, and applies the existing exit-69 and reboot handling. |
 | 6. Desktop/device validation | Not started | A canary gate, not a post-rollout check. |
 | 7. Kitchen and on-host test coverage | In progress | The shared linux-perf suite reads a root-owned engine marker and validates the corresponding layout; real-host smoke tasks remain. |
 
-Current state: the static engine's control plane and startup path are ready,
-but no Linux worker is configured to use it. The existing simple-worker
-deployment remains the default.
+The branch enables static mode for the Ubuntu 24.04 X11 Talos role. Live GDM
+and task execution still require canary validation.
 
 ### 1. Start with a dedicated Ubuntu 24.04 X11 canary
 
 Do not begin with the legacy 18.04, Wayland, or Netperf roles. Ubuntu 24.04
-already uses v88.0.2 and the GDM-based X11 configuration, so it has the fewest
+already uses v115.0.1 and the GDM-based X11 configuration, so it has the fewest
 unrelated changes. Prefer a separate canary role or pool before converting an
 existing production pool.
 
@@ -169,15 +168,12 @@ explicit engine choice, initially `simple` or `multiuser-static`.
 For `multiuser-static`:
 
 - Download the `generic-worker-multiuser` asset and pin its checksum.
-- For the existing v88.0.2 Ubuntu 24.04 worker version, the release checksums
-  are `83a5f621963c29be086a41393295bf3f2591b50b137969f0fd9eff880a3cae6b`
-  (amd64) and
-  `12cd60202541b36a14513ffb5f7f6084ed1e858a6425c712a65b9082e6df2329`
-  (arm64).
+- Pin the amd64 and arm64 v115.0.1 release checksums in the Ubuntu 24.04 X11
+  Talos profile.
 - It is acceptable to continue installing it as
   `/usr/local/bin/generic-worker`; this avoids unnecessary changes to health
   checks and wrapper scripts.
-- Retain the existing `start-worker`, proxy, livelog, and quarantine binaries.
+- Use direct startup with v115.0.1 and keep the existing proxy and livelog binaries.
 
 ### 3. Create a root-owned control-plane directory
 
@@ -191,8 +187,9 @@ the working directory of the root service. It must contain:
   protected location for them.
 
 All long-lived registration credentials and signing keys must be root-only.
-In particular, change `/etc/start-worker.yml` from `0644` to `0600` for the
-multiuser-static path.
+The v115+ static service uses `/var/lib/generic-worker/generic-worker.config`
+with mode `0600`. Puppet removes the older runner config and the previous
+task-user-readable Generic Worker config.
 
 For the static user file, first verify whether Linux requires a real password
 in the JSON. The upstream Linux path uses the selected account name and the
@@ -234,7 +231,7 @@ The wrapper should preserve the operational behaviors that remain wanted:
 - Honor an operator hold mechanism whose ownership and semantics are clearly
   defined.
 - Emit lifecycle events and import Generic Worker metrics.
-- Preserve exit-69/quarantine and reboot behavior after it has been made safe.
+- Stop on exit 69 for operator investigation and preserve the existing post-task reboot.
 
 ### 6. Validate GUI and device behavior on the canary
 

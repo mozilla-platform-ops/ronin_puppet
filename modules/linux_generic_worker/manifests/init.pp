@@ -22,10 +22,8 @@ class linux_generic_worker (
   Pattern[/^v\d+\.\d+\.\d+$/] $start_worker_version,
   Variant[String, Hash[String, String]] $start_worker_sha256,
   Enum['s3', 'github'] $taskcluster_binary_source = 's3',
-  # The default retains the existing Linux simple-worker deployment. A later
-  # canary may opt into multiuser-static, which selects the upstream
-  # generic-worker-multiuser asset but does not itself change startup identity
-  # or task-user assignment.
+  # Static mode selects the upstream multiuser asset and runs its controller
+  # as root while the existing desktop account runs tasks.
   Enum['simple', 'multiuser-static'] $generic_worker_engine = 'simple',
   String $taskcluster_host = 'taskcluster',
   String $desktop_start_command = '/usr/local/bin/run-start-worker-wrapper.sh',
@@ -114,9 +112,8 @@ class linux_generic_worker (
   }
 
   if $generic_worker_engine == 'multiuser-static' {
-    # This directory holds the root-owned worker state. Task files, caches,
-    # and downloads deliberately stay under
-    # the static task user's home directory.
+    # This directory holds root-owned worker state. Task files, caches, and
+    # downloads stay under the static task user's home directory.
     file { $worker_state_dir:
       ensure => directory,
       owner  => root,

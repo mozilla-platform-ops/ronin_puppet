@@ -102,7 +102,11 @@ elsif os.family == 'debian' && os.release.start_with?('24.04')
 
   unless input('wayland', value: false)
     describe file('/home/cltbld/.config/autostart/gnome-terminal.desktop') do
-      its('content') { should include 'Exec=gnome-terminal -- /usr/local/bin/run-start-worker-wrapper.sh' }
+      if os.release.start_with?('24.04')
+        it { should_not exist }
+      else
+        its('content') { should include 'Exec=gnome-terminal -- /usr/local/bin/run-start-worker-wrapper.sh' }
+      end
     end
 
     ['/etc/X11/Xwrapper.config', '/etc/X11/edid.bin',

@@ -75,7 +75,7 @@ class packages::linux_generic_worker (
     notice('g-w: using simple g-w')
   } else {
     $generic_worker_asset = 'generic-worker-insecure'
-    notice('g-w: using simple g-w')
+    notice('g-w: using insecure g-w')
   }
 
   if $taskcluster_binary_source == 'github' {
