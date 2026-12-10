@@ -3,6 +3,9 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/beaker-linux.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'ruby/setup-ruby@v1.336.0'
     '.github/workflows/kitchen-cleanup.yml':
         - 'azure/login@v3.0.1'
     '.github/workflows/kitchen-linux.yml':

@@ -1,0 +1,31 @@
+name: Beaker Linux
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  bitbar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/acceptance/Gemfile
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1.336.0
+        with:
+          bundler-cache: true
+      - name: Set up Multipass
+        run: |
+          sudo snap install multipass
+          sudo snap wait system seed.loaded
+          sudo multipass list
+      - name: Converge and verify Bitbar in a disposable VM
+        run: ./bin/beaker-bitbar

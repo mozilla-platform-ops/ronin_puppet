@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run the Bitbar acceptance suite on a fresh Ubuntu VM (never on the controller).
+set -euo pipefail
+cd "$(dirname "$0")/../acceptance"
+bundle check
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+  multipass() { sudo multipass "$@"; }
+fi
+umask 077
+work=$(mktemp -d)
+vm="ronin-bitbar-$(ruby -rsecurerandom -e 'puts SecureRandom.hex(6)')"
+cleanup() {
+  multipass delete --purge "$vm" && rm -rf "$work"
+}
+trap cleanup EXIT
+ssh-keygen -q -t ed25519 -N '' -f "$work/key"
+multipass launch 22.04 --name "$vm" --cpus 2 --memory 4G --disk 20G
+# Role fixtures create real worker accounts. Permit SSH only as the test user.
+multipass exec "$vm" -- sudo sh -ec 'echo "AllowUsers ubuntu" > /etc/ssh/sshd_config.d/01-beaker.conf; sshd -t; systemctl reload ssh'
+multipass exec "$vm" -- sh -ec 'cat >> ~/.ssh/authorized_keys' < "$work/key.pub"
+ip=$(multipass info "$vm" --format json | ruby -rjson -ripaddr -e 'puts IPAddr.new(JSON.parse(STDIN.read).fetch("info").values.first.fetch("ipv4").fetch(0))')
+printf '%s %s\n' "$ip" "$(multipass exec "$vm" -- cat /etc/ssh/ssh_host_ed25519_key.pub)" > "$work/known_hosts"
+printf 'HOSTS:\n  bitbar:\n    platform: ubuntu-22.04-%s\n    hypervisor: none\n    ip: %s\n    user: ubuntu\n    roles: [agent]\n' "$(multipass exec "$vm" -- dpkg --print-architecture)" "$ip" > "$work/hosts.yaml"
+# Only ship version-controlled Puppet inputs; never the developer's Vault file or .git.
+git -C .. archive HEAD manifests modules r10k_modules data hiera.yaml |
+  multipass exec "$vm" -- sh -ec 'mkdir ~/ronin; tar -xf - -C ~/ronin'
+export BEAKER_SSH_DIR="$work"
+bundle exec beaker --hosts "$work/hosts.yaml" --options-file options.rb --no-provision --tests bitbar.rb
