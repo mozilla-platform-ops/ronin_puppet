@@ -28,6 +28,12 @@ case "$FAKE_SCENARIO" in
       exit 20
     fi
     ;;
+  apt_404_then_success)
+    if ((attempt == 1)); then
+      echo "E: Failed to fetch http://security.ubuntu.com/ubuntu/pool/main/c/cups/cups-bsd_2.4.7-1.2ubuntu7.16_amd64.deb 404  Not Found [IP: 91.189.92.23 80]"
+      exit 20
+    fi
+    ;;
   permanent)
     echo "Error: Puppet could not compile the catalog."
     exit 42
@@ -75,6 +81,7 @@ run_case() {
 }
 
 run_case temporary_then_success 0 2
+run_case apt_404_then_success 0 2
 run_case permanent 42 1
 run_case temporary 20 3
 
