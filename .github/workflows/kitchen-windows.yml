@@ -134,12 +134,12 @@ jobs:
           is_transient_azure_failure() {
             local log_file="$1"
 
-            # Retry only failures that indicate the Azure VM was evicted or
-            # became unreachable. Puppet convergence failures need a code or
-            # dependency fix; a new VM will reproduce them. kitchen-pester's
-            # PowerShell Gallery bootstrap download is also retried.
+            # Retry only infrastructure failures a new VM can fix; Puppet
+            # convergence failures need a code/dependency fix. This includes
+            # gallery downloads and WinRM auth before guest startup completes.
+            # Test Kitchen 3.9.1 masks remote-hook auth failures with a NameError.
             grep -Eqi \
-              'execution expired|WinRM::WinRMHTTPTransportError|Errno::(ECONNREFUSED|ECONNRESET|ETIMEDOUT)|OperationPreempted|\bevicted\b|AllocationFailed|OverconstrainedAllocationRequest|SkuNotAvailable|InternalServerError|Error trying to download nupkg|Azure returned HTTP 429|TooManyRequests' \
+              'execution expired|WinRM::WinRMHTTPTransportError|WinRM::WinRMAuthorizationError|Errno::(ECONNREFUSED|ECONNRESET|ETIMEDOUT)|OperationPreempted|\bevicted\b|AllocationFailed|OverconstrainedAllocationRequest|SkuNotAvailable|InternalServerError|Error trying to download nupkg|Azure returned HTTP 429|TooManyRequests' \
               "$log_file"
           }
           is_azure_throttled() {
@@ -150,7 +150,8 @@ jobs:
             echo "=== Attempt $attempt of $max_attempts ==="
             attempt_log="${RUNNER_TEMP}/kitchen-${{ matrix.kitchen_instance }}-attempt-${attempt}.log"
             set +e
-            "${kitchen[@]}" test ${{ matrix.kitchen_instance }} -l debug 2>&1 | tee "$attempt_log"
+            # Let the cleanup step refresh the short-lived Azure OIDC login first.
+            "${kitchen[@]}" test --destroy=never ${{ matrix.kitchen_instance }} -l debug 2>&1 | tee "$attempt_log"
             kitchen_status=${PIPESTATUS[0]}
             set -e
             if [ "$kitchen_status" -eq 0 ]; then

@@ -39,7 +39,7 @@ packages_classes:
   - virt_audio_s3
 
 # Package class parameters
-packages::mercurial::version: 6.4.5
+packages::mercurial::version: 7.2.6
 packages::nodejs::version: 12.11.1
 packages::python3::version: 3.11.0
 packages::python3_zstandard::version: 0.22.0

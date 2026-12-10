@@ -44,7 +44,7 @@ packages_classes:
   - zstandard
 
 # Package class parameters
-packages::mercurial::version: 5.5.2
+packages::mercurial::version: 7.2.6
 packages::nodejs::version: 12.11.1
 packages::python3::version: 3.7.9
 packages::python3_zstandard::version: 0.11.1
