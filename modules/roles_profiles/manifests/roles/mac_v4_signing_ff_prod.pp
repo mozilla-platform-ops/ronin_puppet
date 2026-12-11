@@ -16,6 +16,7 @@ class roles_profiles::roles::mac_v4_signing_ff_prod {
   include roles_profiles::profiles::packages_installed
   include roles_profiles::profiles::relops_users
   include roles_profiles::profiles::remove_bootstrap_user
+  include roles_profiles::profiles::sentry_cli
   include roles_profiles::profiles::signing_users
   include roles_profiles::profiles::sudo
   include roles_profiles::profiles::timezone

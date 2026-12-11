@@ -7,6 +7,7 @@ PUPPET_ENV="${PUPPET_ENV:-<%= @puppet_env -%>}"
 PUPPET_REPO="${PUPPET_REPO:-<%= @puppet_repo -%>}"
 PUPPET_BRANCH="${PUPPET_BRANCH:-<%= @puppet_branch -%>}"
 PUPPET_MAIL="${PUPPET_MAIL:-<%= @puppet_notify_email %>}"
+SENTRY_ENV="${SENTRY_ENV:-production}"
 WORKING_DIR="/etc/puppet/environments/${PUPPET_ENV}/code"
 ROLE_FILE='/etc/puppet_role'
 PUPPET_BIN='/opt/puppetlabs/bin/puppet'
@@ -15,6 +16,18 @@ FQDN=$(${FACTER_BIN} networking.fqdn)
 VAULT_ADDR=http://127.0.0.1:8200
 # If token doesn't exist, continue
 VAULT_TOKEN="$(cat /etc/vault_token 2> /dev/null)"
+# Both installed by macos_sentry_cli on roles that include the sentry_cli
+# profile. Failure reporting is skipped when either is missing.
+SENTRY_CLI_BIN='/usr/local/bin/sentry-cli'
+SENTRY_DSN_FILE='/etc/sentry_dsn'
+SENTRY_SEND_TIMEOUT=10
+
+# Details of the most recent failed attempt, reported to Sentry after each
+# failure. SENTRY_ATTEMPT_SHA stays empty until a fetch has resolved the
+# target.
+SENTRY_FAILED_STAGE=''
+SENTRY_FAILED_EXIT_CODE=''
+SENTRY_ATTEMPT_SHA=''
 
 export LANG=en_US.UTF-8
 # Apple's curl (and git through it) defaults to LibreSSL with
@@ -112,22 +125,96 @@ function notify_telegraf {
     out=$(curl --fail --silent --show-error "${CURL_OPTIONS[@]}" 2>&1) || echo "${out}"
 }
 
+# Send one Sentry event for a failed Puppet attempt.
+#
+# Events from every host in a pool that attempted the same revision share a
+# fingerprint, so they group into one issue; hostname and stage are tags only.
+# Delivery is best effort: a missing sentry-cli or DSN, a timeout, or a send
+# error is logged and ignored, so the run keeps its own result and exit status.
+function report_failure_to_sentry {
+    local stage=$1
+    local exit_code=$2
+    local sha=$3
+    local pool="${ROLE:-unknown}"
+    local host="${FQDN:-$(hostname)}"
+    local dsn pid rc waited
+
+    if [ ! -x "${SENTRY_CLI_BIN}" ]; then
+        echo "Sentry: sentry-cli not installed at ${SENTRY_CLI_BIN}; failure not reported"
+        return 0
+    fi
+    if [ ! -s "${SENTRY_DSN_FILE}" ]; then
+        echo "Sentry: no DSN in ${SENTRY_DSN_FILE}; failure not reported"
+        return 0
+    fi
+    dsn=$(<"${SENTRY_DSN_FILE}")
+
+    # --no-environ keeps the process environment, DSN included, out of the
+    # event. Running from / stops sentry-cli inferring a release from the
+    # checkout's HEAD, which after a failed update is the previous revision.
+    (
+        cd / || exit 1
+        export SENTRY_DSN="${dsn}"
+        exec "${SENTRY_CLI_BIN}" send-event --no-environ \
+            --level error \
+            --env "${SENTRY_ENV}" \
+            --message "Periodic Puppet ${stage} failed for ${pool} at ${sha:-unknown revision}" \
+            --fingerprint darwin-puppet \
+            --fingerprint "${pool}" \
+            --fingerprint "${sha:-${stage}}" \
+            --tag "hostname:${host}" \
+            --tag "pool:${pool}" \
+            --tag "stage:${stage}" \
+            --tag "exit_code:${exit_code}" \
+            --tag "config_sha:${sha:-unknown}"
+    ) >/dev/null 2>&1 &
+    pid=$!
+
+    # macOS has no timeout(1), so poll and kill the sender if it overruns.
+    waited=0
+    while kill -0 "${pid}" 2>/dev/null; do
+        if [ "${waited}" -ge "${SENTRY_SEND_TIMEOUT}" ]; then
+            kill -KILL "${pid}" 2>/dev/null
+            wait "${pid}" 2>/dev/null
+            echo "Sentry: no response after ${SENTRY_SEND_TIMEOUT}s; failure not reported"
+            return 0
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    wait "${pid}" 2>/dev/null
+    rc=$?
+
+    if [ "${rc}" -eq 0 ]; then
+        echo "Sentry: reported ${stage} failure for ${pool}"
+    else
+        echo "Sentry: sentry-cli exited ${rc}; failure not reported"
+    fi
+    return 0
+}
+
+# Returns the failing git command's exit status on error.
 function update_puppet {
+    SENTRY_ATTEMPT_SHA=''
+
     # Initialize working dir if dir is empty
     if [ ! "$(find "$WORKING_DIR" -mindepth 1 -print -quit 2>/dev/null)" ]; then
-        git init || return 1
-        git remote add origin "${PUPPET_REPO}" || return 1
+        git init || return
+        git remote add origin "${PUPPET_REPO}" || return
     fi
 
     # Fetch and checkout branch
-    git fetch --all --prune || return 1
+    git fetch --all --prune || return
+    # Resolved only after a successful fetch, so it names what this attempt
+    # targets rather than a stale remote-tracking ref.
+    SENTRY_ATTEMPT_SHA=$(git rev-parse --verify --quiet "origin/${PUPPET_BRANCH}^{commit}")
     git checkout --force "origin/${PUPPET_BRANCH}" \
       || (
       git remote rm upstream
       git remote rename origin upstream
       git remote add origin "${PUPPET_REPO}"
       git checkout --force "origin/${PUPPET_BRANCH}"
-    ) || return 1
+    ) || return
 
     # Copy secrets
     mkdir -p "${WORKING_DIR}/data/secrets"
@@ -149,8 +236,12 @@ function run_puppet {
     echo "#############################################"
 
     # Always bring the puppet git up-to-sync before executing puppet
-    if ! update_puppet; then
+    update_puppet
+    local update_rc=$?
+    if [ "${update_rc}" -ne 0 ]; then
         echo "Failed to update puppet"
+        SENTRY_FAILED_STAGE=update
+        SENTRY_FAILED_EXIT_CODE=${update_rc}
         return 1
     fi
 
@@ -160,10 +251,12 @@ function run_puppet {
     PUPPET_OPTIONS=("--modulepath=${WORKING_DIR}/modules:${WORKING_DIR}/r10k_modules" '--hiera_config=./hiera.yaml' '--logdest=console' '--color=false' '--detailed-exitcodes' './manifests/')
     SECONDS=0
     VAULT_ADDR=$VAULT_ADDR VAULT_TOKEN=$VAULT_TOKEN $PUPPET_BIN apply "${PUPPET_OPTIONS[@]}" 2>&1 | tee "${TMP_LOG}"
+    # Puppet's status, not tee's. With --detailed-exitcodes, 0 (no changes)
+    # and 2 (changes applied) are success; 1, 4 and 6 are failures.
+    retval=${PIPESTATUS[0]}
     PUPPET_RUN_DURATION=$SECONDS
-    retval=$?
     # just in case, if there were any errors logged, flag it as an error run
-    if grep -q "^Error:" "${TMP_LOG}"
+    if [[ $retval -eq 0 || $retval -eq 2 ]] && grep -q "^Error:" "${TMP_LOG}"
     then
         retval=1
     fi
@@ -178,6 +271,8 @@ function run_puppet {
             return 0
             ;;
         *)
+            SENTRY_FAILED_STAGE=apply
+            SENTRY_FAILED_EXIT_CODE=${retval}
             notify_telegraf "puppet_ronin_apply_failure" "1"
             email_report "Puppet apply failed on ${FQDN}" "${LOG_OUT}"
             return 1
@@ -194,6 +289,7 @@ for i in `seq $MAX_PUPPET_ATTEMPTS`; do
     if run_puppet; then
         break
     fi
+    report_failure_to_sentry "${SENTRY_FAILED_STAGE}" "${SENTRY_FAILED_EXIT_CODE}" "${SENTRY_ATTEMPT_SHA}"
     if [ $i -lt $MAX_PUPPET_ATTEMPTS ]; then
         echo "Puppet run failed; re-trying after 10m"
         sleep 600
