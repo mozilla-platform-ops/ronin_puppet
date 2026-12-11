@@ -7,6 +7,7 @@
 # talos, screenshot helper, etc. It carries the base OS/user/management profiles
 # plus the reprovision_runner profile.
 class roles_profiles::roles::gecko_t_osx_1500_m4_reprovision_runner {
+  include roles_profiles::profiles::mac_mini_papertrail
   # base OS niceties (harmless, shared with the CI m4 role)
   include macos_utils::disable_bluetooth_setup
   include macos_utils::always_show_scroll_bars

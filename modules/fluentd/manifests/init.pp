@@ -67,6 +67,7 @@ class fluentd (
         ensure    => running,
         enable    => true,
         subscribe => File['/Library/LaunchDaemons/td-agent.plist'],
+        require   => [Class['packages::fluent_plugin_papertrail'], Class['packages::fluent_plugin_remote_syslog'], File['/var/log/td-agent']],
       }
     }
     default: {

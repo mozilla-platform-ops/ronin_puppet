@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 class roles_profiles::roles::enterprise_1_b_osx_arm64 {
+  include roles_profiles::profiles::mac_mini_papertrail
   include macos_utils::disable_bluetooth_setup
   include macos_utils::fseventsd_no_log
   include roles_profiles::profiles::duo

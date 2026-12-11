@@ -17,6 +17,7 @@
 # latter (the obfuscated admin password) cannot be delivered by a config
 # profile. Kept out of this role to avoid the admin password entering vault.
 class roles_profiles::roles::tart_worker {
+  include roles_profiles::profiles::mac_mini_papertrail
   # The macOS application firewall blocks Tart's image-pull connections to the
   # OCI registry (surfaces as "The Internet connection appears to be offline"),
   # so it must be disabled — matching the existing tester hosts.

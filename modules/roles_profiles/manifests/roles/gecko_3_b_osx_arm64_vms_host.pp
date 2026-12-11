@@ -6,6 +6,7 @@
 # Pulls sequoia-gecko3b-vms from the local OCI registry and manages
 # worker VM lifecycle via per-VM LaunchAgents.
 class roles_profiles::roles::gecko_3_b_osx_arm64_vms_host {
+  include roles_profiles::profiles::mac_mini_papertrail
   include macos_utils::disable_bluetooth_setup
   include roles_profiles::profiles::macos_disable_firewall
   include roles_profiles::profiles::macos_run_puppet
