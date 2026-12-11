@@ -3,6 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 class roles_profiles::roles::services_deploystudio {
+  include roles_profiles::profiles::mac_mini_papertrail
 
     include ::roles_profiles::profiles::backups
 }

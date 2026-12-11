@@ -18,5 +18,6 @@
 # unchanged (distribution v3 reads the v2 filesystem layout), so the migration
 # reused the existing image data in place.
 class roles_profiles::roles::oci_registry_host {
+  include roles_profiles::profiles::mac_mini_papertrail
   include roles_profiles::profiles::oci_registry
 }
