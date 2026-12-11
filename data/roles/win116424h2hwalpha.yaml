@@ -2,6 +2,9 @@
 
 win-worker:
   function: "tester"
+  variant:
+    taskcluster:
+      version: "113.1.3"
   generic_worker:
     client_id: "project/releng/generic-worker/win11-64-24h2-hw-alpha"
 
