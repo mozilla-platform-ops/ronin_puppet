@@ -6,7 +6,7 @@ provider:
     rootURL: "https://firefox-ci-tc.services.mozilla.com"
     clientID: "<%= @taskcluster_client_id %>"
     accessToken: "<%= @taskcluster_access_token %>"
-    workerPoolID: "releng-hardware/<%= @worker_type %>"
+    workerPoolID: "releng-hardware/<%= @effective_worker_type %>"
     workerGroup: "<%= @worker_group %>"
     workerID: "<%= @hostname %>"
 worker:
@@ -33,6 +33,6 @@ workerConfig:
     taskclusterProxyExecutable:       "/usr/local/bin/taskcluster-proxy"
     taskclusterProxyPort:             8080
     tasksDir:                         "<%= @task_dir %>"
-    workerType:                       "<%= @worker_type %>"
+    workerType:                       "<%= @effective_worker_type %>"
     wstAudience:                      "firefoxcitc"
     wstServerURL:                     "https://firefoxci-websocktunnel.services.mozilla.com/"

@@ -63,21 +63,75 @@ class ChangeWorkerTypeTests(unittest.TestCase):
             helper.change_workertype(self.worker, 'canary')
         self.assertEqual(self.worker.read_text(), original)
 
-    def test_failed_override_prevents_puppet_completion_marker(self):
+    def test_already_configured_override_leaves_both_formats_untouched(self):
+        for config, original in (
+            (self.worker, '{ "workerType": "canary" }\n'),
+            (self.runner, 'provider:\n  workerPoolID: releng-hardware/canary\n'
+                          'workerConfig:\n  provisionerId: releng-hardware\n  workerType: canary\n'),
+        ):
+            with self.subTest(config=config):
+                config.write_text(original)
+                before = config.stat().st_mtime_ns
+                helper.change_workertype(config, 'canary')
+                self.assertEqual(config.read_text(), original)
+                self.assertEqual(config.stat().st_mtime_ns, before)
+
+    def test_launcher_passes_override_to_puppet_before_publishing_completion(self):
         template = (SCRIPT.parents[1] / 'templates/puppet-ubuntu-run-puppet.sh.erb').read_text()
-        tail = template[template.index('# override worker type with value'):]
-        override = self.root / 'override'
-        override.write_text('#!/bin/sh\nexit 1\n')
-        override.chmod(0o755)
+        run_puppet = template[template.index('function run_puppet {'):template.index('# Main script starts here')]
+        tail = template[template.index('# Normal boot/worker execution retries'):]
+        puppet = self.root / 'puppet'
+        puppet.write_text('#!/bin/sh\nprintf "%s" "$FACTER_ronin_worker_type_override" > "$OBSERVED_FACT"\n'
+                          'exit "$PUPPET_STATUS"\n')
+        puppet.chmod(0o755)
         marker = self.root / 'marker'
-        marker.write_text('#!/bin/sh\ntouch "' + str(self.root / 'published') + '"\n')
+        marker.write_text('#!/bin/sh\n[ "$1" = publish ] && touch "$PUBLISHED"\n')
         marker.chmod(0o755)
-        tail = tail.replace('/usr/local/bin/change_workertype.py', str(override))
+        fallback = self.root / 'fallback'
+        fallback.write_text('#!/bin/sh\n[ "$1" = -t ] || exit 2\n'
+                            'printf "%s" "$2" > "$FALLBACK_FACT"\nexit "$FALLBACK_STATUS"\n')
+        fallback.chmod(0o755)
+        tail = tail.replace('/usr/local/bin/change_workertype.py', str(fallback))
         tail = tail.replace('/usr/local/bin/puppet-run-marker', str(marker))
-        prelude = "WORKER_TYPE_OVERRIDE=canary\nWRITE_SENTINEL=1\nfail() { exit 1; }\nlifecycle_log() { :; }\n"
-        result = subprocess.run(['bash', '-c', prelude + tail], capture_output=True, text=True, timeout=5)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse((self.root / 'published').exists())
+        observed = self.root / 'fact'
+        fallback_fact = self.root / 'fallback-fact'
+        published = self.root / 'published'
+        prelude = """
+PUPPET_BIN=$1
+export OBSERVED_FACT=$2 PUBLISHED=$3 PUPPET_STATUS=$4
+export FALLBACK_FACT=$5 FALLBACK_STATUS=$6
+export FACTER_ronin_worker_type_override=stale
+FLEETROLL_SINGLE_RUN=1
+WRITE_SENTINEL=1
+update_puppet() { :; }
+recover_interrupted_dpkg() { :; }
+email_report() { :; }
+fail() { exit 1; }
+lifecycle_log() { :; }
+"""
+        for setting, expected_fact, puppet_status, fallback_status, expected_exit in (
+            ('WORKER_TYPE_OVERRIDE=canary', 'canary', 2, 0, 0),
+            ('WORKER_TYPE_OVERRIDE=canary', 'canary', 2, 1, 1),
+            ('WORKER_TYPE_OVERRIDE=', '', 0, 0, 0),
+            ('unset WORKER_TYPE_OVERRIDE', '', 0, 0, 0),
+            ('WORKER_TYPE_OVERRIDE=bad/pool', 'bad/pool', 1, 0, 1),
+        ):
+            with self.subTest(setting=setting, fallback_status=fallback_status):
+                published.unlink(missing_ok=True)
+                fallback_fact.unlink(missing_ok=True)
+                result = subprocess.run(
+                    ['bash', '-c', prelude + setting + '\n' + run_puppet + tail,
+                     'run-puppet', str(puppet), str(observed), str(published), str(puppet_status),
+                     str(fallback_fact), str(fallback_status)],
+                    capture_output=True, text=True, timeout=5,
+                )
+                self.assertEqual(result.returncode, expected_exit, result.stdout + result.stderr)
+                self.assertEqual(observed.read_text(), expected_fact)
+                if expected_fact and puppet_status in (0, 2):
+                    self.assertEqual(fallback_fact.read_text(), expected_fact)
+                else:
+                    self.assertFalse(fallback_fact.exists())
+                self.assertEqual(published.exists(), expected_exit == 0)
 
 
 if __name__ == '__main__':
