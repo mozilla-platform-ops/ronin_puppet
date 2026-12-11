@@ -336,6 +336,38 @@ for _ in $(seq 1 180); do
     sleep 10
 done
 
+<% if @generic_worker_engine == 'multiuser' -%>
+# Plain multiuser (the builders) pins one task user for the host's life, so a
+# new one only appears after a reset (gw version change, reprovision). Its first
+# login opens macOS Setup Assistant, which sits frontmost on its Accessibility or
+# Wi-Fi pane over every window a task opens: macOS PGO training pages then never
+# finish ("not done after 300s"). The MDM SkipSetupItems profiles don't cover
+# every pane. Setup Assistant runs whenever the user's LastSeenBuddyBuildVersion
+# differs from the running build, so mark it seen for the pinned user every boot
+# (OS updates included) and quit it if it is already up.
+gw_task_user=$(/usr/bin/plutil -extract name raw -o - <%= @data_dir %>/next-task-user.json 2>/dev/null)
+if [[ "$gw_task_user" =~ ^task_[0-9]+$ ]] && id "$gw_task_user" >/dev/null 2>&1; then
+    # Wait for the auto-login, up to 90s, so a Setup Assistant it launches can be quit.
+    for _ in $(seq 1 18); do
+        [ "$(stat -f %Su /dev/console)" = "$gw_task_user" ] && break
+        sleep 5
+    done
+    gw_task_uid=$(id -u "$gw_task_user")
+    sa_set() { launchctl asuser "$gw_task_uid" sudo -u "$gw_task_user" defaults write com.apple.SetupAssistant "$@"; }
+    sa_set LastSeenBuddyBuildVersion -string "$(sw_vers -buildVersion)"
+    sa_set LastSeenCloudProductVersion -string "$(sw_vers -productVersion)"
+    for sa_key in DidSeeAccessibility DidSeeAppearanceSetup DidSeeCloudSetup DidSeePrivacy \
+        DidSeeScreenTime DidSeeSiriSetup DidSeeTouchIDSetup DidSeeTrueTonePrivacy \
+        DidSeeApplePaySetup DidSeeIntelligence DidSeeActivationLock DidSeeSyncSetup \
+        DidSeeSyncSetup2 DidSeeTermsOfAddress DidSeeWallpaperSetup; do
+        sa_set "$sa_key" -bool true
+    done
+    if pkill -x "Setup Assistant"; then
+        echo "Quit Setup Assistant for $gw_task_user"
+    fi
+fi
+<% end -%>
+
 # generic-worker >= ~101 (taskcluster#8859) probes the task user's launch agent
 # with the task dir as cwd before it creates that dir, so without it the worker
 # never becomes ready. Recreate it here, last thing before the worker starts:
