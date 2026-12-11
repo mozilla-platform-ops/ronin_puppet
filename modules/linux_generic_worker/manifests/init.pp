@@ -22,6 +22,9 @@ class linux_generic_worker (
   Pattern[/^v\d+\.\d+\.\d+$/] $start_worker_version,
   Variant[String, Hash[String, String]] $start_worker_sha256,
   Enum['s3', 'github'] $taskcluster_binary_source = 's3',
+  # Static mode selects the upstream multiuser asset and runs its controller
+  # as root while the existing desktop account runs tasks.
+  Enum['simple', 'multiuser-static'] $generic_worker_engine = 'simple',
   String $taskcluster_host = 'taskcluster',
   String $desktop_start_command = '/usr/local/bin/run-start-worker-wrapper.sh',
   Boolean $desktop_start_in_terminal = true,
@@ -38,7 +41,11 @@ class linux_generic_worker (
   # v115.0.1 verifies that its credential-bearing config is private to the
   # runner UID. Keep older shared-module consumers on their existing settings.
   # https://github.com/taskcluster/taskcluster/blob/v115.0.1/tools/worker-runner/perms/perms_posix.go
-  if versioncmp(regsubst($start_worker_version, '^v', ''), '115.0.1') >= 0 {
+  if $generic_worker_engine == 'multiuser-static' {
+    $runner_config_owner = 'root'
+    $runner_config_group = 'root'
+    $runner_config_mode = '0600'
+  } elsif versioncmp(regsubst($start_worker_version, '^v', ''), '115.0.1') >= 0 {
     $runner_config_owner = $user
     $runner_config_group = $user
     $runner_config_mode = '0600'
@@ -58,6 +65,7 @@ class linux_generic_worker (
     start_worker_version      => $start_worker_version,
     start_worker_sha256       => $start_worker_sha256,
     taskcluster_binary_source => $taskcluster_binary_source,
+    generic_worker_engine     => $generic_worker_engine,
   }
 
   # Remove the retired Bugzilla helper, which contains an embedded API key on
@@ -84,22 +92,72 @@ class linux_generic_worker (
   $task_dir            = "${user_homedir}/tasks"
   $caches_dir          = "${user_homedir}/caches"
   $downloads_dir       = "${user_homedir}/downloads"
-  $ed25519_signing_key = "${user_homedir}/generic-worker.ed25519.signing.key"
+  $worker_state_dir = $generic_worker_engine ? {
+    'multiuser-static' => '/var/lib/generic-worker',
+    default            => $user_homedir,
+  }
+  $generic_worker_config_path = "${worker_state_dir}/generic-worker.config"
+  $ed25519_signing_key        = "${worker_state_dir}/generic-worker.ed25519.signing.key"
+  $worker_process_user = $generic_worker_engine ? {
+    'multiuser-static' => root,
+    default            => $user,
+  }
+  $worker_state_require = $generic_worker_engine ? {
+    'multiuser-static' => File[$worker_state_dir],
+    default            => undef,
+  }
+  $signing_key_require = $generic_worker_engine ? {
+    'multiuser-static' => [Class['packages::linux_generic_worker'], File[$worker_state_dir]],
+    default            => Class['packages::linux_generic_worker'],
+  }
+
+  if $generic_worker_engine == 'multiuser-static' {
+    # This directory holds root-owned worker state. Task files, caches, and
+    # downloads stay under the static task user's home directory.
+    file { $worker_state_dir:
+      ensure => directory,
+      owner  => root,
+      group  => root,
+      mode   => '0700',
+    }
+
+    # Generic Worker reads this file relative to its working directory. Linux
+    # uses the already-active GDM session for the selected account, so retaining
+    # the account password here is unnecessary and would widen secret exposure.
+    file { "${worker_state_dir}/next-task-user.json":
+      ensure  => file,
+      content => template('linux_generic_worker/next-task-user.json.erb'),
+      owner   => root,
+      group   => root,
+      mode    => '0600',
+      require => File[$worker_state_dir],
+    }
+  } else {
+    # Keep the static worker identity for a possible later rollback, but remove
+    # its task-user selection file so inactive static state cannot be mistaken
+    # for an active control plane.
+    file { '/var/lib/generic-worker/next-task-user.json':
+      ensure => absent,
+    }
+  }
 
   if $generic_worker_115_or_newer {
     # Standalone hardware workers do not use Worker Manager. Puppet supplies
     # the complete config and the launcher invokes generic-worker directly.
-    file { "${user_homedir}/generic-worker.config":
+    file { $generic_worker_config_path:
       ensure    => file,
       content   => template('linux_generic_worker/generic-worker.config.erb'),
-      owner     => $user,
-      group     => $user,
+      owner     => $worker_process_user,
+      group     => $worker_process_user,
       mode      => '0600',
       show_diff => false,
+      require   => $worker_state_require,
     }
+    $worker_launch_config = $generic_worker_config_path
     $runner_config_ensure = absent
     $runner_config_content = undef
   } else {
+    $worker_launch_config = '/etc/start-worker.yml'
     $runner_config_ensure = file
     $runner_config_content = template('linux_generic_worker/worker-runner-config.yml.erb')
   }
@@ -122,11 +180,21 @@ class linux_generic_worker (
   exec {
     'create ed25519 signing key':
       path    => ['/bin', '/sbin', '/usr/local/bin', '/usr/bin'],
-      user    => $user,
-      cwd     => $user_homedir,
+      user    => $worker_process_user,
+      cwd     => $worker_state_dir,
       command => "generic-worker new-ed25519-keypair --file ${ed25519_signing_key}",
       unless  => "test -f ${ed25519_signing_key}",
-      require => Class['packages::linux_generic_worker'];
+      require => $signing_key_require;
+  }
+
+  if $generic_worker_engine == 'multiuser-static' {
+    file { $ed25519_signing_key:
+      ensure  => file,
+      owner   => root,
+      group   => root,
+      mode    => '0600',
+      require => Exec['create ed25519 signing key'],
+    }
   }
 
   # According to bug 1501936, https://bugzilla.mozilla.org/show_bug.cgi?id=1501936,Linux machines stuck at reboot process.
@@ -154,8 +222,6 @@ class linux_generic_worker (
     ["${user_homedir}/.config",
     "${user_homedir}/.config/autostart"]:
       ensure => directory;
-    "${user_homedir}/.config/autostart/gnome-terminal.desktop":
-      content => template('linux_generic_worker/gnome-terminal.desktop.erb');
 
     ["${user_homedir}/tasks", "${user_homedir}/downloads"]:
       ensure => directory;
@@ -175,11 +241,12 @@ class linux_generic_worker (
       mode   => '0755';
 
     '/etc/start-worker.yml':
-      ensure  => $runner_config_ensure,
-      content => $runner_config_content,
-      owner   => $runner_config_owner,
-      group   => $runner_config_group,
-      mode    => $runner_config_mode;
+      ensure    => $runner_config_ensure,
+      content   => $runner_config_content,
+      owner     => $runner_config_owner,
+      group     => $runner_config_group,
+      mode      => $runner_config_mode,
+      show_diff => false;
 
     '/var/log/genericworker':
       ensure => directory,
@@ -206,6 +273,107 @@ class linux_generic_worker (
       owner  => root,
       group  => root,
       mode   => '0644';
+  }
+
+  exec { 'reload linux generic worker systemd':
+    command     => '/bin/systemctl daemon-reload',
+    refreshonly => true,
+  }
+
+  # This non-secret marker records the engine selected for this host. It makes
+  # the rendered mode independently observable to diagnostics and integration
+  # tests without exposing worker credentials.
+  file { '/etc/taskcluster-worker-engine':
+    ensure  => file,
+    content => "${generic_worker_engine}\n",
+    owner   => root,
+    group   => root,
+    mode    => '0644',
+  }
+
+  if $generic_worker_engine == 'multiuser-static' {
+    # The root service runs the Generic Worker controller. The
+    # Generic Worker multiuser binary waits for GDM to provide an interactive
+    # session for $user before it launches a task under that account.
+    file { "${user_homedir}/.config/autostart/gnome-terminal.desktop":
+      ensure => absent,
+    }
+
+    # Remove the old task-user-readable config when switching from insecure mode.
+    file { "${user_homedir}/generic-worker.config":
+      ensure => absent,
+      before => Service['generic-worker.service'],
+    }
+
+    file { '/usr/local/bin/run-generic-worker-root.sh':
+      ensure  => file,
+      content => template('linux_generic_worker/run-generic-worker-root.sh.erb'),
+      owner   => root,
+      group   => root,
+      mode    => '0700',
+      require => File[$worker_state_dir],
+    }
+
+    file { '/etc/systemd/system/generic-worker.service':
+      ensure  => file,
+      content => template('linux_generic_worker/generic-worker.service.erb'),
+      owner   => root,
+      group   => root,
+      mode    => '0644',
+      notify  => Exec['reload linux generic worker systemd'],
+    }
+
+    # Kitchen has neither a GDM session nor usable worker credentials. Retain
+    # its structural test coverage without starting the controller there.
+    case $facts['running_in_test_kitchen'] {
+      true, 'true': {
+        $generic_worker_service_ensure = stopped
+      }
+      default: {
+        $generic_worker_service_ensure = running
+      }
+    }
+
+    service { 'generic-worker.service':
+      ensure   => $generic_worker_service_ensure,
+      enable   => true,
+      provider => systemd,
+      require  => [
+        Exec['reload linux generic worker systemd'],
+        File[$worker_launch_config],
+        File[$ed25519_signing_key],
+        File["${worker_state_dir}/next-task-user.json"],
+        File['/usr/local/bin/run-generic-worker-root.sh'],
+        File["${user_homedir}/.config/autostart/gnome-terminal.desktop"],
+      ],
+    }
+  } else {
+    # Explicitly undo static-mode startup state before restoring the legacy
+    # per-user GNOME launcher. /var/lib/generic-worker is intentionally kept:
+    # its signing key is the static worker identity and deleting it on a mode
+    # change would be an unexpected destructive operation.
+    service { 'generic-worker.service':
+      ensure   => stopped,
+      enable   => false,
+      provider => systemd,
+      before   => File['/etc/systemd/system/generic-worker.service'],
+    }
+
+    file { '/etc/systemd/system/generic-worker.service':
+      ensure  => absent,
+      notify  => Exec['reload linux generic worker systemd'],
+      require => Service['generic-worker.service'],
+    }
+
+    file { '/usr/local/bin/run-generic-worker-root.sh':
+      ensure => absent,
+    }
+
+    file { "${user_homedir}/.config/autostart/gnome-terminal.desktop":
+      ensure  => file,
+      content => template('linux_generic_worker/gnome-terminal.desktop.erb'),
+      require => File["${user_homedir}/.config/autostart"],
+    }
   }
 
   # TODO: cleanup

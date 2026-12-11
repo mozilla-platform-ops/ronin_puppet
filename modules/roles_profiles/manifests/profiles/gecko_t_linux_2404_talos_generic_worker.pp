@@ -72,9 +72,10 @@ class roles_profiles::profiles::gecko_t_linux_2404_talos_generic_worker {
         taskcluster_binary_source => 'github',
         generic_worker_version    => 'v115.0.1',
         generic_worker_sha256     => {
-          'amd64' => '99400c60759475ee0a484e602f68b5e1ac9a295d1f2eef1b3e8e7dccfefdc31f',
-          'arm64' => '85de537d1214aedd6a7964b603b63ad117724b21977c2ef22b12a4a898dfc525',
+          'amd64' => 'ffb93f7d6d306214f5a50b5d90fe59982dbca9a5e7327ae2c80655e006ecfb22',
+          'arm64' => '96e3d8bfd02300253614844c4a810b8d158779a659089716d97cd25597b0268b',
         },
+        generic_worker_engine     => 'multiuser-static',
         taskcluster_proxy_version => 'v115.0.1',
         taskcluster_proxy_sha256  => {
           'amd64' => 'c1b7ff32e04825072482ff6b6a0f1fb766f98ec21da000054b5ab63fbcb53c85',
