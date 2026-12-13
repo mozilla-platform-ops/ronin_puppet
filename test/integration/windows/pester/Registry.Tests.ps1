@@ -28,7 +28,7 @@ Describe 'Registry' -Tag IntegrationTests {
             foreach ($name in @('wuauserv', 'WaaSMedicSvc', 'DoSvc')) {
                 $settings += @{ Path = "HKLM:\SYSTEM\CurrentControlSet\Services\$name"; Name = 'Start'; Value = '4' }
             }
-            if ($Tester) {
+            if ($Tester -and $Azure) {
                 $settings += @(
                     @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Services\cbdhsvc'; Name = 'Start'; Value = '4' }
                     @{ Path = 'HKLM:\SYSTEM\CurrentControlSet\Services\cbdhsvc'; Name = 'UserServiceFlags'; Value = '0' }
@@ -137,7 +137,10 @@ Describe 'Registry' -Tag IntegrationTests {
     }
 
     Context 'Task storage' {
-        if ($TaskDrive -eq 'C:') {
+        BeforeDiscovery {
+            $taskDrive = Get-HieraValue 'windows_task_drive' -Default 'D:'
+        }
+        if ($taskDrive -eq 'C:') {
             It 'keeps the cache and page file on C:' {
                 Get-ItemPropertyValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' HG_CACHE |
                     Should-BeString 'C:\hg-cache'

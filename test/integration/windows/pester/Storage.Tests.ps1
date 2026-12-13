@@ -3,9 +3,23 @@
 Describe 'Storage' -Tag IntegrationTests {
     Context 'Task storage' {
         if ($Tester) {
-            It 'keeps testers on the Windows profile storage layout' {
-                (Get-ItemPropertyValue 'HKLM:\SOFTWARE\Mozilla\ronin_puppet' 'work_volume') | Should-Be 0
-                $TaskDrive | Should-BeString 'C:'
+            BeforeAll {
+                $TaskDrive = Get-HieraValue 'windows_task_drive' -Default 'D:'
+                $roninKey = 'HKLM:\SOFTWARE\Mozilla\ronin_puppet'
+            }
+            if ($Hardware) {
+                It 'sets the hardware task drive from Hiera' {
+                    (Get-ItemPropertyValue $roninKey task_drive) | Should-BeString $TaskDrive
+                }
+                It 'sets the hardware work-volume flag from Hiera' {
+                    $workVolume = (Get-HieraValue 'windows_work_volume' -Default 'false') -eq $true
+                    (Get-ItemPropertyValue $roninKey work_volume) | Should-Be ([int]$workVolume)
+                }
+            } else {
+                It 'keeps testers on the Windows profile storage layout' {
+                    (Get-ItemPropertyValue $roninKey work_volume) | Should-Be 0
+                    $TaskDrive | Should-BeString 'C:'
+                }
             }
             It 'uses a fixed NTFS task volume' {
                 $volume = Get-Volume -DriveLetter $TaskDrive[0]
