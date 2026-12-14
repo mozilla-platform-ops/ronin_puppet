@@ -54,6 +54,8 @@ secrets: &secrets
   telegraf:
     user: telegraf_user_testing
     password: telegraf_password_testing
+  sentry:
+    dsn: https://public_key_testing@sentry.invalid/1
   papertrail:
     host: papertrail_host_testing
     port: 12345
