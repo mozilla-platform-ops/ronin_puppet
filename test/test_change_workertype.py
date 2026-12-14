@@ -25,13 +25,49 @@ class ChangeWorkerTypeTests(unittest.TestCase):
         self.root = Path(directory.name)
         self.runner = self.root / 'start-worker.yml'
         self.worker = self.root / 'generic-worker.config'
+        self.engine = self.root / 'taskcluster-worker-engine'
+        self.static_worker = self.root / 'static-generic-worker.config'
+        paths = mock.patch.multiple(
+            helper,
+            RUNNER_CONFIG=self.runner,
+            WORKER_CONFIG=self.worker,
+            WORKER_ENGINE=self.engine,
+            STATIC_WORKER_CONFIG=self.static_worker,
+        )
+        paths.start()
+        self.addCleanup(paths.stop)
 
     def test_default_prefers_runner_over_generated_legacy_json(self):
         self.worker.write_text('{}')
-        with mock.patch.object(helper, 'RUNNER_CONFIG', self.runner), mock.patch.object(helper, 'WORKER_CONFIG', self.worker):
-            self.assertEqual(helper.default_config(), self.worker)
-            self.runner.write_text('provider: {}')
-            self.assertEqual(helper.default_config(), self.runner)
+        self.assertEqual(helper.default_config(), self.worker)
+        self.runner.write_text('provider: {}')
+        self.assertEqual(helper.default_config(), self.runner)
+
+    def test_static_override_uses_root_config_when_legacy_files_exist(self):
+        self.engine.write_text('multiuser-static\n')
+        self.runner.write_text('provider: {}')
+        self.worker.write_text('{}')
+        self.static_worker.write_text('{"workerType": "old"}')
+
+        with mock.patch.object(sys, 'argv', [str(SCRIPT), '-t', 'canary']):
+            helper.main()
+
+        self.assertEqual(json.loads(self.static_worker.read_text()), {'workerType': 'canary'})
+        self.assertEqual(self.runner.read_text(), 'provider: {}')
+        self.assertEqual(self.worker.read_text(), '{}')
+
+    def test_missing_static_config_does_not_fall_back_to_legacy_worker(self):
+        self.engine.write_text('multiuser-static\n')
+        self.worker.write_text('{}')
+        with self.assertRaises(FileNotFoundError):
+            helper.change_workertype(helper.default_config(), 'canary')
+        self.assertEqual(self.worker.read_text(), '{}')
+
+    def test_simple_engine_ignores_retained_static_config(self):
+        self.engine.write_text('simple\n')
+        self.static_worker.write_text('{}')
+        self.worker.write_text('{}')
+        self.assertEqual(helper.default_config(), self.worker)
 
     def test_json_override_preserves_credentials_identity_permissions_and_format(self):
         original = {'workerType': 'old-type', 'provisionerId': 'releng-hardware', 'workerGroup': 'mdc1',
