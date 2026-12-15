@@ -245,12 +245,6 @@ The multiuser controller instead constructs the task environment. Validate:
 - `DISPLAY`, `XDG_RUNTIME_DIR`, and any required D-Bus session behavior.
 - One-task/reboot lifecycle, health checks, Papertrail, and lifecycle logs.
 
-Raptor holds the performance power profile before launching Firefox. Polkit
-normally authorizes that action for an active-session caller. The X11 static
-role grants only `hold-profile` to `cltbld` processes in the system unit
-`generic-worker.service`. Test this with the same Speedometer 3 accessibility
-replay that failed at the power-profile step.
-
 ### 7. Add tests before broad rollout
 
 Extend the Linux Kitchen/InSpec coverage to assert at least:
@@ -284,12 +278,11 @@ sudo python3 ~/rollback_linux_static_worker.py --host CANARY_FQDN --override-sha
 
 Replace `CANARY_FQDN` and `DEPLOYED_SHA256` in both commands. The first command
 on the host is a dry run. The apply command backs up `ronin_settings`, the
-static systemd unit, and, when present, the engine marker and power-profile
-rule under `/var/backups`. It stops and disables the static service,
-verifies that no worker is still running, clears the engine marker, the
-power-profile rule, and the approved branch and worker-type settings, and
-requests a reboot. The disabled unit and root-owned worker state remain on
-disk for investigation or another canary.
+engine marker if present, and the static systemd unit under `/var/backups`.
+It stops and disables the static service, verifies that no worker is still
+running, clears the engine marker and the approved branch and worker-type
+settings, and requests a reboot. The disabled unit and root-owned worker
+state remain on disk for investigation or another canary.
 
 After SSH returns, use Fleetroll to verify a successful Puppet apply from
 `master`, an absent override, and a healthy worker in its original pool.

@@ -62,29 +62,6 @@ class roles_profiles::profiles::gecko_t_linux_2404_talos_generic_worker {
       $taskcluster_client_id    = lookup("generic_worker.${worker_type_under}.taskcluster_client_id")
       $taskcluster_access_token = lookup("generic_worker.${worker_type_under}.taskcluster_access_token")
       $livelog_secret           = lookup("generic_worker.${worker_type_under}.livelog_secret")
-      $worker_engine            = 'multiuser-static'
-      $power_profile_rule       = '/etc/polkit-1/rules.d/49-ronin-x11-worker-power-profile.rules'
-
-      if $worker_engine == 'multiuser-static' {
-        package { 'polkitd':
-          ensure => installed,
-        }
-
-        # The system-service worker starts tasks as cltbld outside the active
-        # logind session that usually authorizes Raptor's power profile hold.
-        file { $power_profile_rule:
-          ensure  => file,
-          owner   => 'root',
-          group   => 'root',
-          mode    => '0644',
-          source  => 'puppet:///modules/linux_generic_worker/49-ronin-x11-worker-power-profile.rules',
-          require => Package['polkitd'],
-        }
-      } else {
-        file { $power_profile_rule:
-          ensure => absent,
-        }
-      }
 
       class { 'linux_generic_worker':
         taskcluster_client_id     => $taskcluster_client_id,
@@ -98,7 +75,7 @@ class roles_profiles::profiles::gecko_t_linux_2404_talos_generic_worker {
           'amd64' => 'ffb93f7d6d306214f5a50b5d90fe59982dbca9a5e7327ae2c80655e006ecfb22',
           'arm64' => '96e3d8bfd02300253614844c4a810b8d158779a659089716d97cd25597b0268b',
         },
-        generic_worker_engine     => $worker_engine,
+        generic_worker_engine     => 'multiuser-static',
         taskcluster_proxy_version => 'v115.0.1',
         taskcluster_proxy_sha256  => {
           'amd64' => 'c1b7ff32e04825072482ff6b6a0f1fb766f98ec21da000054b5ab63fbcb53c85',

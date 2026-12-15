@@ -70,18 +70,8 @@ worker_state_dir = static_worker ? '/var/lib/generic-worker' : '/home/cltbld'
 worker_owner = static_worker ? 'root' : 'cltbld'
 worker_launcher = static_worker ? '/usr/local/bin/run-generic-worker-root.sh' : '/usr/local/bin/run-start-worker.sh'
 worker_config = "#{worker_state_dir}/generic-worker.config"
-power_profile_rule = '/etc/polkit-1/rules.d/49-ronin-x11-worker-power-profile.rules'
 
 if static_worker
-  describe file(power_profile_rule) do
-    it { should exist }
-    it { should be_owned_by 'root' }
-    it { should be_grouped_into 'root' }
-    its('mode') { should cmp '0644' }
-    its('content') { should include 'org.freedesktop.UPower.PowerProfiles.hold-profile' }
-    its('content') { should include 'subject.system_unit === "generic-worker.service"' }
-  end
-
   describe file('/etc/systemd/system/generic-worker.service') do
     it { should exist }
     it { should be_owned_by 'root' }
@@ -132,10 +122,6 @@ if static_worker
     its('mode') { should cmp '0600' }
   end
 else
-  describe file(power_profile_rule) do
-    it { should_not exist }
-  end
-
   describe file('/etc/systemd/system/generic-worker.service') do
     it { should_not exist }
   end

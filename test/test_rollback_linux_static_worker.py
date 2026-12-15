@@ -96,18 +96,6 @@ class StaticWorkerRollbackTests(unittest.TestCase):
         self.assertEqual((backup / self.unit.name).read_bytes(), self.unit.read_bytes())
         self.assertEqual(self.config.read_bytes(), b'private worker state')
 
-    def test_apply_removes_the_power_profile_rule(self):
-        rule = self.root / rollback.POWER_PROFILE_RULE
-        rule.parent.mkdir(parents=True)
-        rule.write_text('test polkit rule\n')
-
-        rollback.rollback(self.host, self.digest, True, self.root)
-
-        self.assertEqual(self.actions, ['disable', 'reboot'])
-        self.assertFalse(rule.exists())
-        backup, = self.backups.iterdir()
-        self.assertEqual((backup / rule.name).read_text(), 'test polkit rule\n')
-
     def test_refuses_wrong_host_or_checksum(self):
         for host, digest in ((self.host + '-other', self.digest), (self.host, '0' * 64)):
             with self.subTest(host=host, digest=digest), self.assertRaises(RuntimeError):
