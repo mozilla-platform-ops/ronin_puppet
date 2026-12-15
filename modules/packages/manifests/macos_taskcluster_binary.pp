@@ -99,12 +99,14 @@ define packages::macos_taskcluster_binary (
   # signing the installed binary instead would make every puppet run restore the
   # unsigned file and notify its subscribers.
   #
-  # A non-default repo (e.g. taskcluster/staging-releases) is part of the name
-  # too, so switching a role back to the real release of the same version
-  # downloads it rather than reusing the staging build.
-  $repo_tag = $repo ? {
-    'taskcluster/taskcluster' => '',
-    default                   => "-${regsubst($repo, '/', '_', 'G')}",
+  # The repo is part of the name for a non-default repo (e.g.
+  # taskcluster/staging-releases), and always for suffixed or ad-hoc signed
+  # assets, so a build from one repo is never reused for another: switching a
+  # role from a staging release to the real release of the same version
+  # downloads it again. Other assets keep their existing cache names.
+  $repo_tag = ($repo != 'taskcluster/taskcluster' or $asset_suffix != '' or $adhoc_sign) ? {
+    true    => "-${regsubst($repo, '/', '_', 'G')}",
+    default => '',
   }
   $cache_name = $signed ? {
     true    => "${asset}-${version}-signed",
