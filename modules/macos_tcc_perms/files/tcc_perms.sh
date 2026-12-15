@@ -249,6 +249,17 @@ if [ -n "$gw_multiuser_csreq" ]; then
     fi
 fi
 
+# macOS 10.15 has a 12-column access table. Under the multiuser engines the
+# worker binaries, not /bin/bash, are the responsible process for task
+# processes, so they need the same grants as on 14+.
+for anchored in "start-worker:${start_worker_csreq}" "generic-worker-multiuser:${gw_multiuser_csreq}"; do
+    bin="/usr/local/bin/${anchored%%:*}"
+    csreq="${anchored#*:}"
+    [ -n "$csreq" ] || continue
+    queries_10_15_system+=("REPLACE INTO access VALUES('kTCCServiceScreenCapture','${bin}',1,1,1,${csreq},NULL,NULL,'UNUSED',NULL,0,1765800000);")
+    queries_10_15_user+=("REPLACE INTO access VALUES('kTCCServiceMicrophone','${bin}',1,1,1,${csreq},NULL,NULL,'UNUSED',NULL,0,1765800000);")
+done
+
 # Execute the appropriate queries based on the macOS version
 if [[ "$macos_major_version" -eq 10 && "$macos_minor_version" -eq 15 ]]; then
     wait_for_user_db_or_defer
