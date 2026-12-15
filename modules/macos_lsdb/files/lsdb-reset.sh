@@ -28,6 +28,9 @@ live_db() {
 
 case "${1:-}" in
   check)
+    # A reset in the last day means the new database should be small; never
+    # reset twice in a row, so something unexpected can't cause a reboot loop.
+    if [ -n "$(find "$aside" -maxdepth 0 -mtime -1 2>/dev/null)" ]; then exit 0; fi
     db=$(live_db)
     [ -n "$db" ] || exit 0
     size_mb=$(( $(stat -f %z "$db") / 1048576 ))
@@ -37,7 +40,12 @@ case "${1:-}" in
     db=$(live_db)
     echo "lsdb-reset: $db is $(( $(stat -f %z "$db") / 1048576 )) MB, moving $dv to $aside and rebooting"
     rm -rf "$aside"
-    mv "$dv" "$aside"
+    if ! mv "$dv" "$aside"; then
+      # Don't reboot or fail puppet (the worker waits on a clean run).
+      echo "lsdb-reset: mv failed, leaving the database in place" >&2
+      exit 0
+    fi
+    touch "$aside"
     # The daemons hold the old database open; a reboot makes them build a new one.
     shutdown -r now
     ;;
