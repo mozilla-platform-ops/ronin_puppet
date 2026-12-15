@@ -8,7 +8,7 @@ class packages::git (
   $tarball = "git-${version}.tar.gz"
   $src_dir = "/tmp/git-${version}"
   $tmp_tar = "/tmp/${tarball}"
-  $url     = "https://mirrors.edge.kernel.org/pub/software/scm/git/${tarball}"
+  $url     = "https://cdn.kernel.org/pub/software/scm/git/${tarball}"
 
   $git_version_check = "/bin/sh -c '/usr/local/bin/git --version 2>/dev/null | grep -qF \"git version ${version}\"'"
 
