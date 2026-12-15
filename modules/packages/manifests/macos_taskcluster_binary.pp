@@ -22,6 +22,15 @@
 #   signed           => true,
 #   sha256           => '3e2e5410959c3652f89751be9863a07e050beb6a28beb7522a5122b871fb8487',
 # }
+#
+# macOS 10.15 build (generic-worker-multiuser-darwin-amd64-catalina), which
+# taskcluster publishes from v119 for workers that stock Go no longer supports:
+# packages::macos_taskcluster_binary { 'generic-worker-multiuser':
+#   version          => '119.0.0',
+#   arch             => 'amd64',
+#   file_destination => '/usr/local/bin/generic-worker-multiuser',
+#   asset_suffix     => '-catalina',
+# }
 
 define packages::macos_taskcluster_binary (
   String $version,
@@ -30,12 +39,13 @@ define packages::macos_taskcluster_binary (
   Optional[String] $asset_name = undef,
   Optional[String] $sha256     = undef,
   String $repo                 = 'taskcluster/taskcluster',
+  String $asset_suffix         = '',
   Boolean $signed              = false,
 ) {
   require packages::setup
 
   $_asset_name = $asset_name ? { undef => $title, default => $asset_name }
-  $asset       = "${_asset_name}-darwin-${arch}"
+  $asset       = "${_asset_name}-darwin-${arch}${asset_suffix}"
 
   # The download path has no signature check of its own, so for signed builds
   # the pinned digest IS the verification that we got the Developer-ID binary
