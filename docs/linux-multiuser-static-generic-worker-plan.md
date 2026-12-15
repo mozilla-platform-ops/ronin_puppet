@@ -261,6 +261,38 @@ Kitchen Docker cannot fully validate GDM, a real desktop session, or task
 execution under the live worker. The canary needs on-host smoke tasks in
 addition to catalog and rendered-file tests.
 
+### Roll back one canary to master
+
+Use [the rollback script](../bin/rollback_linux_static_worker.py) for a canary
+that started with no `ronin_settings` file. Get approval for the exact host,
+overrides to remove, and reboot. Pause submissions to its isolated pool and
+check Taskcluster for active runs on the worker before applying the rollback.
+Use the canary FQDN and the full checksum recorded at override deployment.
+
+```bash
+scp bin/rollback_linux_static_worker.py "$CANARY_HOST:~/rollback_linux_static_worker.py"
+ssh "$CANARY_HOST"
+sudo python3 ~/rollback_linux_static_worker.py --host CANARY_FQDN --override-sha256 DEPLOYED_SHA256
+sudo python3 ~/rollback_linux_static_worker.py --host CANARY_FQDN --override-sha256 DEPLOYED_SHA256 --apply
+```
+
+Replace `CANARY_FQDN` and `DEPLOYED_SHA256` in both commands. The first command
+on the host is a dry run. The apply command backs up `ronin_settings`, the
+engine marker if present, and the static systemd unit under `/var/backups`.
+It stops and disables the static service, verifies that no worker is still
+running, clears the engine marker and the approved branch and worker-type
+settings, and requests a reboot. The disabled unit and root-owned worker
+state remain on disk for investigation or another canary.
+
+After SSH returns, use Fleetroll to verify a successful Puppet apply from
+`master`, an absent override, and a healthy worker in its original pool.
+Check that the GNOME launcher is restored, the static unit is disabled, and
+exactly one Generic Worker is running. Confirm fresh Taskcluster contact in
+the original pool. If the script stops partway, inspect its output and the
+backup directory before taking another action. If it cleared the settings but
+could not request a reboot, verify the static worker is stopped and disabled
+before separately requesting the approved reboot.
+
 ## Expected security result
 
 After migration, an untrusted task should not be able to read worker
