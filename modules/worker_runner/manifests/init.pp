@@ -33,6 +33,9 @@ class worker_runner (
     # taskcluster/staging-releases to test a staging release.
     String $taskcluster_repo                                               = 'taskcluster/taskcluster',
     String $taskcluster_asset_suffix                                       = '',
+    # Binaries to ad-hoc sign (in the download cache) so the cdhash-anchored TCC
+    # grants apply to them; Go signs only arm64 macOS binaries itself.
+    Array[String] $adhoc_sign_binaries                                     = [],
     # Free space on / in whole GB below which reclaim_worker_caches.sh purges the
     # Rosetta and CoreSymbolication caches between tasks. Must stay above
     # generic-worker's requiredDiskSpaceMegabytes (20480, i.e. 20 GiB) with room
@@ -221,6 +224,7 @@ class worker_runner (
                     asset_name       => $asset_name,
                     repo             => $taskcluster_repo,
                     asset_suffix     => $taskcluster_asset_suffix,
+                    adhoc_sign       => $bin in $adhoc_sign_binaries,
                     signed           => $bin in $signed_binaries,
                     # optionally add checksum lookups for the unsigned assets here:
                     # sha256 => lookup("taskcluster::sha256::${bin}-${arch_name}", undef, undef),

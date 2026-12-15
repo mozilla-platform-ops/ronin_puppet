@@ -41,6 +41,7 @@ define packages::macos_taskcluster_binary (
   String $repo                 = 'taskcluster/taskcluster',
   String $asset_suffix         = '',
   Boolean $signed              = false,
+  Boolean $adhoc_sign          = false,
 ) {
   require packages::setup
 
@@ -87,9 +88,17 @@ define packages::macos_taskcluster_binary (
   # change re-points the install at the still-cached ad-hoc binary with no
   # network fetch.
   $cache_dir  = '/usr/local/lib/taskcluster-binaries'
+  #
+  # Ad-hoc signed copies get their own slot for the same reason. They are signed
+  # once, in the cache, so the installed binary always matches its cache file;
+  # signing the installed binary instead would make every puppet run restore the
+  # unsigned file and notify its subscribers.
   $cache_name = $signed ? {
     true    => "${asset}-${version}-signed",
-    default => "${asset}-${version}",
+    default => $adhoc_sign ? {
+      true    => "${asset}-${version}-adhoc",
+      default => "${asset}-${version}",
+    },
   }
   $cache_file = "${cache_dir}/${cache_name}"
 
@@ -135,6 +144,18 @@ define packages::macos_taskcluster_binary (
       provider => 'shell',
       require  => Exec["download-${cache_name}"],
       before   => File[$file_destination],
+    }
+  }
+
+  # Go signs only arm64 macOS binaries. An ad-hoc signature gives an amd64 binary
+  # a cdhash, so the cdhash-anchored TCC grants in macos_tcc_perms can apply.
+  if $adhoc_sign and !$signed {
+    exec { "adhoc-sign-${cache_name}":
+      command => "/usr/bin/codesign --force --sign - ${cache_file}",
+      unless  => "/usr/bin/codesign --verify ${cache_file}",
+      path    => ['/usr/bin', '/bin'],
+      require => Exec["download-${cache_name}"],
+      before  => File[$file_destination],
     }
   }
 

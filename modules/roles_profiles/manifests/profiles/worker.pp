@@ -51,6 +51,10 @@ class roles_profiles::profiles::worker {
       $taskcluster_repo = lookup('taskcluster_repo', String, 'first', 'taskcluster/taskcluster')
       $taskcluster_asset_suffix = lookup('taskcluster_asset_suffix', String, 'first', '')
 
+      # Worker binaries to ad-hoc sign, opt-in per role (amd64 multiuser hosts,
+      # whose TCC grants are cdhash-anchored). TOP-LEVEL role key, as above.
+      $adhoc_sign_binaries = lookup('taskcluster_adhoc_sign_binaries', Array[String], 'first', [])
+
       # Free-space floor for the between-tasks OS cache reclaim, opt-in per role.
       # Unset means the feature is absent entirely rather than merely inert, so a
       # role that does not ask for it gains no script, no sudoers rule and an
@@ -105,6 +109,7 @@ class roles_profiles::profiles::worker {
         signed_binaries           => $signed_binaries,
         taskcluster_repo          => $taskcluster_repo,
         taskcluster_asset_suffix  => $taskcluster_asset_suffix,
+        adhoc_sign_binaries       => $adhoc_sign_binaries,
         provider_type             => lookup('worker.provider_type'),
         root_url                  => 'https://firefox-ci-tc.services.mozilla.com',
         client_id                 => lookup('worker.client_id'),

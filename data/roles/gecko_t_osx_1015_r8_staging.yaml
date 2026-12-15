@@ -19,8 +19,8 @@ generic_worker_engine: multiuser-static
 # Under multiuser-static, task processes are started by
 # `generic-worker-multiuser launch-agent`, so it is their responsible process
 # for TCC (screen capture, microphone). Go doesn't sign amd64 binaries, so sign
-# it here or its cdhash-anchored grants are skipped.
-macos_bin_signer_binaries:
+# it (and start-worker) or their cdhash-anchored grants are skipped.
+taskcluster_adhoc_sign_binaries:
   - start-worker
   - generic-worker-multiuser
 
