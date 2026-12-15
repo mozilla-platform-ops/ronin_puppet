@@ -13,8 +13,8 @@ class roles_profiles::roles::gecko_t_osx_1015_r8_staging {
   include roles_profiles::profiles::macos_run_puppet
   include roles_profiles::profiles::macos_sbom
   include roles_profiles::profiles::macos_tcc_perms
-  # Ad-hoc sign start-worker so the cdhash-anchored TCC grants apply to it, as on
-  # the 1400 testers (the multiuser-static engine makes it the responsible process).
+  # Ad-hoc sign the worker binaries so the cdhash-anchored TCC grants apply to
+  # them (see macos_bin_signer_binaries in the role data).
   include roles_profiles::profiles::macos_bin_signer
   include roles_profiles::profiles::macos_xcode_tools
   include roles_profiles::profiles::metrics

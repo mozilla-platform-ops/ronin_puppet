@@ -16,6 +16,13 @@ taskcluster_version: '119.0.0'
 taskcluster_repo: taskcluster/staging-releases
 taskcluster_asset_suffix: '-catalina'
 generic_worker_engine: multiuser-static
+# Under multiuser-static, task processes are started by
+# `generic-worker-multiuser launch-agent`, so it is their responsible process
+# for TCC (screen capture, microphone). Go doesn't sign amd64 binaries, so sign
+# it here or its cdhash-anchored grants are skipped.
+macos_bin_signer_binaries:
+  - start-worker
+  - generic-worker-multiuser
 
 # Clear the task user's ~/Library/Application Support/Firefox before every task
 # (bug 2046807). Top-level, not under `worker:`, so vault's `worker:` hash cannot
