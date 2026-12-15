@@ -196,6 +196,12 @@ class worker_runner (
             unless empty($unknown_signed) {
                 fail("[${module_name}] signed_binaries names no such taskcluster binary: ${unknown_signed.join(', ')}")
             }
+            # Likewise for ad-hoc signing: a typo would leave the binary without
+            # a cdhash, so its TCC grants would be silently skipped.
+            $unknown_adhoc = $adhoc_sign_binaries - $taskcluster_binaries.keys
+            unless empty($unknown_adhoc) {
+                fail("[${module_name}] adhoc_sign_binaries names no such taskcluster binary: ${unknown_adhoc.join(', ')}")
+            }
 
             # The purge targets one specific user's cache dir, so it only means
             # something where that user persists across tasks: the simple engine

@@ -54,6 +54,11 @@ define packages::macos_taskcluster_binary (
   if $signed and !$sha256 {
     fail("[${module_name}] ${title}: signed => true requires a sha256")
   }
+  # Signing in the cache changes the file's digest, so a pinned sha256 could
+  # never match it.
+  if $adhoc_sign and $sha256 and !$signed {
+    fail("[${module_name}] ${title}: adhoc_sign => true cannot be combined with a sha256")
+  }
 
   # Primary source: GitHub release asset.
   $gh_url = "https://github.com/${repo}/releases/download/v${version}/${asset}"
@@ -93,11 +98,19 @@ define packages::macos_taskcluster_binary (
   # once, in the cache, so the installed binary always matches its cache file;
   # signing the installed binary instead would make every puppet run restore the
   # unsigned file and notify its subscribers.
+  #
+  # A non-default repo (e.g. taskcluster/staging-releases) is part of the name
+  # too, so switching a role back to the real release of the same version
+  # downloads it rather than reusing the staging build.
+  $repo_tag = $repo ? {
+    'taskcluster/taskcluster' => '',
+    default                   => "-${regsubst($repo, '/', '_', 'G')}",
+  }
   $cache_name = $signed ? {
     true    => "${asset}-${version}-signed",
     default => $adhoc_sign ? {
-      true    => "${asset}-${version}-adhoc",
-      default => "${asset}-${version}",
+      true    => "${asset}-${version}${repo_tag}-adhoc",
+      default => "${asset}-${version}${repo_tag}",
     },
   }
   $cache_file = "${cache_dir}/${cache_name}"
@@ -119,9 +132,17 @@ define packages::macos_taskcluster_binary (
   # GitHub asset would quietly install a binary whose cdhash the TCC and PPPC
   # ScreenCapture grants no longer match, and a whole pool silently losing
   # screen capture is far harder to notice than a failed puppet run.
+  #
+  # Suffixed assets (e.g. -catalina) and non-default repos have no S3 fallback
+  # either: the S3 object is the stock build of that version, which is exactly
+  # what a suffixed asset exists to replace (a stock Go 1.25+ build does not
+  # run on macOS 10.15).
   $fetch_command = $signed ? {
     true    => "curl -fL -o ${cache_file}.part ${signed_url}",
-    default => "(curl -fL -o ${cache_file}.part ${gh_url} || curl -fL -o ${cache_file}.part ${s3_url})",
+    default => ($asset_suffix == '' and $repo_tag == '') ? {
+      true    => "(curl -fL -o ${cache_file}.part ${gh_url} || curl -fL -o ${cache_file}.part ${s3_url})",
+      default => "curl -fL -o ${cache_file}.part ${gh_url}",
+    },
   }
 
   exec { "download-${cache_name}":
@@ -151,11 +172,13 @@ define packages::macos_taskcluster_binary (
   # a cdhash, so the cdhash-anchored TCC grants in macos_tcc_perms can apply.
   if $adhoc_sign and !$signed {
     exec { "adhoc-sign-${cache_name}":
-      command => "/usr/bin/codesign --force --sign - ${cache_file}",
-      unless  => "/usr/bin/codesign --verify ${cache_file}",
-      path    => ['/usr/bin', '/bin'],
-      require => Exec["download-${cache_name}"],
-      before  => File[$file_destination],
+      # Delete a cache file that cannot be signed, so the next run re-downloads.
+      command  => "/usr/bin/codesign --force --sign - ${cache_file} || { /bin/rm -f ${cache_file}; exit 1; }",
+      provider => 'shell',
+      unless   => "/usr/bin/codesign --verify ${cache_file}",
+      path     => ['/usr/bin', '/bin'],
+      require  => Exec["download-${cache_name}"],
+      before   => File[$file_destination],
     }
   }
 
