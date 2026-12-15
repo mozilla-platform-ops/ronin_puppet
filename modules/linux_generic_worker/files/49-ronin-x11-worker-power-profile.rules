@@ -1,0 +1,8 @@
+// Let Raptor hold a power profile from the root-managed worker's task processes.
+polkit.addRule(function(action, subject) {
+    if (action.id === "org.freedesktop.UPower.PowerProfiles.hold-profile" &&
+        subject.user === "cltbld" &&
+        subject.system_unit === "generic-worker.service") {
+        return polkit.Result.YES;
+    }
+});

@@ -16,6 +16,7 @@ import tempfile
 
 UNIT = 'generic-worker.service'
 ROLE = 'gecko_t_linux_2404_talos'
+POWER_PROFILE_RULE = 'etc/polkit-1/rules.d/49-ronin-x11-worker-power-profile.rules'
 
 
 def command(*args, allowed=(0,)):
@@ -79,6 +80,7 @@ def rollback(host, expected_sha, apply, root=Path('/')):
     override = root / 'etc/puppet/ronin_settings'
     engine = root / 'etc/taskcluster-worker-engine'
     unit = root / 'etc/systemd/system' / UNIT
+    power_profile_rule = root / POWER_PROFILE_RULE
     verify_override(override, expected_sha)
     if b'ExecStart=/usr/local/bin/run-generic-worker-root.sh' not in read_managed_file(unit).splitlines():
         raise RuntimeError('The service is not the Ronin multiuser-static unit')
@@ -93,6 +95,12 @@ def rollback(host, expected_sha, apply, root=Path('/')):
         if state['UnitFileState'] != 'disabled':
             raise RuntimeError('Missing engine marker and static service is still enabled')
         files = (override, unit)
+    try:
+        read_managed_file(power_profile_rule)
+    except FileNotFoundError:
+        pass
+    else:
+        files += (power_profile_rule,)
     verify_safe_to_stop(state)
 
     print(f'{host}: stop and disable {UNIT}, back up and clear the canary settings, and reboot', flush=True)
@@ -114,6 +122,8 @@ def rollback(host, expected_sha, apply, root=Path('/')):
         raise RuntimeError('Static worker service is not disabled')
     verify_no_puppet()
     verify_override(override, expected_sha)
+    if power_profile_rule in files:
+        power_profile_rule.unlink()
     if engine in files:
         engine.unlink()
     override.unlink()
