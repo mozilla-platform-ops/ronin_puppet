@@ -17,6 +17,12 @@ taskcluster_version: '67.1.0'
 # shadow it.
 purge_firefox_app_support: true
 
+# Move root's LaunchServices database aside and reboot once it passes this size.
+# Stale per-task Firefox.app registrations pile up and make runningboardd stall
+# every process launch (xpcshell runs on one busy core). Healthy hosts sit at
+# 30-50 MB; every stalling host was over 80 MB.
+lsdb_reset_threshold_mb: 60
+
 worker:
   taskcluster_version: 60.3.4
   provider_type: standalone
