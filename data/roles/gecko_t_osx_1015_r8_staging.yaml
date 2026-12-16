@@ -9,8 +9,19 @@ worker_metadata:
 
 # Role-owned Taskcluster worker version (read by profiles::worker; takes
 # precedence over the legacy vault-sourced worker.taskcluster_version below).
-# Pinned to the current effective version -- this is a no-op control move.
-taskcluster_version: '67.1.0'
+# Go 1.25+ binaries don't run on macOS 10.15, so this pool uses the
+# <binary>-darwin-amd64-catalina builds that taskcluster publishes from v119
+# (taskcluster/taskcluster#9669).
+taskcluster_version: '119.0.0'
+taskcluster_asset_suffix: '-catalina'
+generic_worker_engine: multiuser-static
+# Under multiuser-static, task processes are started by
+# `generic-worker-multiuser launch-agent`, so it is their responsible process
+# for TCC (screen capture, microphone). Go doesn't sign amd64 binaries, so sign
+# it (and start-worker) or their cdhash-anchored grants are skipped.
+taskcluster_adhoc_sign_binaries:
+  - start-worker
+  - generic-worker-multiuser
 
 # Clear the task user's ~/Library/Application Support/Firefox before every task
 # (bug 2046807). Top-level, not under `worker:`, so vault's `worker:` hash cannot
@@ -81,6 +92,7 @@ cltbld_user:
     salt: "%{lookup('vault_secrets::cltbld_user.data.salt')}"
     iterations: "%{lookup('vault_secrets::cltbld_user.data.iterations')}"
     kcpassword: "%{lookup('vault_secrets::cltbld_user.data.kcpassword')}"
+    unhashedpassword: "%{lookup('vault_secrets::cltbld_user.data.unhashedpassword')}"
 
 generic_worker_secrets:
     taskcluster_client_id: "%{lookup('vault_secrets::generic_worker.data.taskcluster_client_id')}"

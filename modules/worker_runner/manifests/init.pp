@@ -27,6 +27,15 @@ class worker_runner (
     # assets, as installed-binary-name => expected sha256. Opt-in per role;
     # anything not listed keeps the normal ad-hoc GitHub release path.
     Hash[String, String] $signed_binaries                                  = {},
+    # GitHub repo whose releases the binaries come from, and a suffix appended
+    # to each asset name: '-catalina' selects the macOS 10.15 builds
+    # (<binary>-darwin-amd64-catalina). Staging can point the repo at
+    # taskcluster/staging-releases to test a staging release.
+    String $taskcluster_repo                                               = 'taskcluster/taskcluster',
+    String $taskcluster_asset_suffix                                       = '',
+    # Binaries to ad-hoc sign (in the download cache) so the cdhash-anchored TCC
+    # grants apply to them; Go signs only arm64 macOS binaries itself.
+    Array[String] $adhoc_sign_binaries                                     = [],
     # Free space on / in whole GB below which reclaim_worker_caches.sh purges the
     # Rosetta and CoreSymbolication caches between tasks. Must stay above
     # generic-worker's requiredDiskSpaceMegabytes (20480, i.e. 20 GiB) with room
@@ -187,6 +196,12 @@ class worker_runner (
             unless empty($unknown_signed) {
                 fail("[${module_name}] signed_binaries names no such taskcluster binary: ${unknown_signed.join(', ')}")
             }
+            # Likewise for ad-hoc signing: a typo would leave the binary without
+            # a cdhash, so its TCC grants would be silently skipped.
+            $unknown_adhoc = $adhoc_sign_binaries - $taskcluster_binaries.keys
+            unless empty($unknown_adhoc) {
+                fail("[${module_name}] adhoc_sign_binaries names no such taskcluster binary: ${unknown_adhoc.join(', ')}")
+            }
 
             # The purge targets one specific user's cache dir, so it only means
             # something where that user persists across tasks: the simple engine
@@ -213,6 +228,9 @@ class worker_runner (
                     arch             => $arch_name,
                     file_destination => "/usr/local/bin/${bin}",
                     asset_name       => $asset_name,
+                    repo             => $taskcluster_repo,
+                    asset_suffix     => $taskcluster_asset_suffix,
+                    adhoc_sign       => $bin in $adhoc_sign_binaries,
                     signed           => $bin in $signed_binaries,
                     # optionally add checksum lookups for the unsigned assets here:
                     # sha256 => lookup("taskcluster::sha256::${bin}-${arch_name}", undef, undef),
