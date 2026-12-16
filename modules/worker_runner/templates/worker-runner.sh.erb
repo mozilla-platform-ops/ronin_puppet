@@ -362,9 +362,16 @@ if [[ "$gw_task_user" =~ ^task_[0-9]+$ ]] && id "$gw_task_user" >/dev/null 2>&1;
         DidSeeSyncSetup2 DidSeeTermsOfAddress DidSeeWallpaperSetup; do
         sa_set "$sa_key" -bool true
     done
-    if pkill -x "Setup Assistant"; then
-        echo "Quit Setup Assistant for $gw_task_user"
-    fi
+    # On a brand-new user Setup Assistant can open after this point, so keep
+    # quitting it for a few minutes in the background while the worker starts.
+    (
+        for _ in $(seq 1 36); do
+            if pkill -x "Setup Assistant"; then
+                echo "Quit Setup Assistant for $gw_task_user"
+            fi
+            sleep 5
+        done
+    ) &
 fi
 <% end -%>
 
