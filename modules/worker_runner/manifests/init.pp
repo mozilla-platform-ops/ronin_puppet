@@ -316,6 +316,20 @@ class worker_runner (
                 require   => Exec['create ed25519 signing key'],
             }
 
+            # The multiuser engine refuses to start if an ACL allow entry on the
+            # key or a directory above it grants access. Puppet's file resource
+            # doesn't manage macOS ACLs; fail here rather than strip an ACL that
+            # something else added on purpose.
+            if $generic_worker_engine =~ /^multiuser/ {
+                $acl_paths = "/ /opt ${data_dir} ${ed25519_signing_key}"
+                exec { 'check no ACLs on signing key path':
+                    provider => 'shell',
+                    command  => "echo 'ACL allow entry on the signing key path; see ls -lde ${acl_paths}' >&2; exit 1",
+                    unless   => "! /bin/ls -lde ${acl_paths} | /usr/bin/grep -Eq '^ *[0-9]+: .* allow '",
+                    require  => [File['/opt', $data_dir, $ed25519_signing_key]],
+                }
+            }
+
             # TODO: Don't assume worker config variables.  Do better at validating and inject them as needed into the worker config
             # Worker runner config
             file { $worker_runner_conf:
