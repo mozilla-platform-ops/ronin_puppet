@@ -73,10 +73,6 @@ def red(t):
     return _c(t, "31")
 
 
-def purple(t):
-    return _c(t, "35")
-
-
 def cyan(t):
     return _c(t, "36")
 
@@ -955,7 +951,7 @@ def print_human(results, warnings, verbose=False, debug=False):
     if branch == "HEAD":
         branch_text = "branch unavailable (HEAD)"
     else:
-        branch_text = purple(branch) if branch not in ("master", "unknown") else branch
+        branch_text = branch
     print(f"  {'Puppet rev':<13}{sha[:8] if sha != 'unknown' else sha} · {branch_text}")
     if verbose or debug:
         print(dim(f"Full SHA: {sha}"))
@@ -978,7 +974,7 @@ def print_human(results, warnings, verbose=False, debug=False):
     w = max(len(DISPLAY_NAMES.get(r["name"], r["name"])) for r in results)
     indent = " " * (2 + 1 + 2 + w + 2)  # marker + spacing + name col + spacing
     runner = _by_name(results, "worker_runner_process")
-    ordered = [r for r in results if r["name"] != "worker_runner_process"]
+    ordered = [r for r in results if r["name"] not in ("worker_runner_process", "operator_hold")]
     if runner:
         # Preserve the existing JSON check and show its process and log evidence
         # separately in the human report. Unknown old snapshots stay unchanged.
@@ -1011,6 +1007,7 @@ def print_human(results, warnings, verbose=False, debug=False):
                             "data": {"informational": informational, "journal": "journal_recent" in data or bool(data.get("journal_error"))}})
         else:
             ordered.insert(next((i for i, row in enumerate(ordered) if row["name"] == "generic_worker_process"), len(ordered)), runner)
+    ordered.extend(r for r in results if r["name"] == "operator_hold")
     for r in ordered:
         s = r["status"]
         if (r["name"] == "operator_hold" and s == PASS and r.get("data", {}).get("active") is False) or r.get("data", {}).get("unused") is True or r.get("data", {}).get("informational") is True:

@@ -689,7 +689,8 @@ class DisplayTests(unittest.TestCase):
             self.assertNotIn("\n\n", text)
             self.assertEqual(len(text.splitlines()), 7)
             if color:
-                self.assertIn("\033[35mtest-branch\033[0m", text)
+                self.assertIn("Puppet rev   abcdef01 · test-branch", text)
+                self.assertNotIn("\033[35m", text)
                 self.assertIn("\033[32m✓", text)
             else:
                 self.assertNotIn("\033", text)
@@ -711,6 +712,19 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(report["state"], "WORKING")
         self.assertEqual(report["warnings"], [])
         self.assertEqual(report["checks"][1]["name"], "generic_worker_process")
+
+    def test_hold_display_is_last_but_active_hold_remains_headline(self):
+        for active, status, expected in ((False, health.PASS, "IDLE"), (True, health.WARN, "HELD")):
+            results = self.results()
+            hold = {"name": "operator_hold", "status": status, "detail": "operator hold active" if active else "operator hold inactive",
+                    "data": {"active": active}}
+            results.insert(0, hold)
+            output = io.StringIO()
+            with self.subTest(active=active), mock.patch.object(health, "_use_color", False), contextlib.redirect_stdout(output):
+                health.print_human(results, [])
+            self.assertTrue(output.getvalue().startswith(expected + " "))
+            self.assertGreater(output.getvalue().index("Operator hold"), output.getvalue().index("Generic worker"))
+            self.assertEqual(results[0], hold)
 
     def test_worker_journal_silence_during_task_is_informational(self):
         results = self.results()
