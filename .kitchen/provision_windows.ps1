@@ -175,16 +175,9 @@ if (-not (Test-Path $adminTemp)) {
 $env:TEMP = $adminTemp
 $env:TMP = $adminTemp
 
-# Download ronin_puppet at the current commit SHA
-Write-Host "Downloading ronin_puppet at ref $env:RONIN_REF..."
-$zipUrl = "https://github.com/mozilla-platform-ops/ronin_puppet/archive/$env:RONIN_REF.zip"
-Invoke-WebRequest -Uri $zipUrl -OutFile C:\ronin_puppet.zip -UseBasicParsing
-
-Write-Host "Extracting ronin_puppet..."
-Expand-Archive -Path C:\ronin_puppet.zip -DestinationPath C:\ -Force
-$repoDir = Get-ChildItem C:\ -Directory | Where-Object { $_.Name -like 'ronin_puppet-*' } | Select-Object -First 1
+Write-Host "Extracting ronin_puppet at ref $env:RONIN_REF..."
 if (Test-Path C:\ronin_puppet) { Remove-Item C:\ronin_puppet -Recurse -Force }
-Move-Item $repoDir.FullName C:\ronin_puppet
+Expand-Archive -Path C:\ronin_puppet.zip -DestinationPath C:\ronin_puppet -Force
 Set-Location C:\ronin_puppet
 
 # Seed registry values that worker-images bootstrap normally sets before Puppet.
