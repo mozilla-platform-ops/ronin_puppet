@@ -22,6 +22,7 @@ import urllib.request
 
 PUPPET_METADATA = "/etc/puppet/last_run_metadata.json"
 PUPPET_SETTINGS = "/etc/puppet/ronin_settings"
+OS_RELEASE = "/etc/os-release"
 JSON_SCHEMA_VERSION = 1
 _UNVERSIONED = object()
 PUPPET_DONE_SENTINEL = "/run/puppet/run_done"
@@ -74,6 +75,10 @@ def red(t):
 
 def purple(t):
     return _c(t, "35")
+
+
+def cyan(t):
+    return _c(t, "36")
 
 
 def bold(t):
@@ -572,9 +577,22 @@ def _worker_type_override():
         return None
 
 
+def _os_pretty_name():
+    try:
+        with open(OS_RELEASE, encoding="utf-8") as source:
+            for line in source:
+                if line.startswith("PRETTY_NAME="):
+                    values = shlex.split(line.partition("=")[2], comments=True)
+                    return values[0] if len(values) == 1 and values[0] else None
+    except (OSError, UnicodeError, ValueError):
+        pass
+    return None
+
+
 def check_puppet():
     data = {"metadata_path": PUPPET_METADATA,
             "equiv_cmds": ["journalctl -u run-puppet -b --no-pager"]}
+    data["os_pretty_name"] = _os_pretty_name()
     try:
         with open(PUPPET_ROLE) as f:
             data["configured_role"] = f.read().strip()
@@ -919,15 +937,16 @@ def print_human(results, warnings, verbose=False, debug=False):
     print(f"{bold(color(state))} — {qualifier}")
 
     pdata = (_by_name(results, "puppet") or {}).get("data") or {}
+    print(f"  {'OS':<13}{pdata.get('os_pretty_name') or 'unknown'}")
     role = pdata.get('configured_role') or pdata.get('role') or 'unknown'
     role_suffix = "" if pdata.get("configured_role") else " (last run)"
     print(f"  {'Role':<13}{role}{role_suffix}")
     worker_type = pdata.get('worker_type') or 'unknown'
     override = pdata.get("worker_type_override")
     if override and pdata.get("worker_type_override_applied"):
-        worker_type_text = purple(worker_type) + " (override configured)"
+        worker_type_text = cyan(worker_type) + " (override configured)"
     elif override:
-        worker_type_text = f"{worker_type} (configured); override set, application unverified: {purple(override)}"
+        worker_type_text = f"{worker_type} (configured); override set, application unverified: {yellow(override)}"
     else:
         worker_type_text = f"{worker_type} (configured)"
     print(f"  {'Worker type':<13}{worker_type_text}")

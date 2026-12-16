@@ -545,6 +545,29 @@ class JournalTests(unittest.TestCase):
 
 
 class DisplayTests(unittest.TestCase):
+    def test_os_release_parsing_and_missing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = Path(directory) / "os-release"
+            with mock.patch.object(health, "OS_RELEASE", str(release)):
+                self.assertIsNone(health._os_pretty_name())
+                for content, expected in (("PRETTY_NAME=\"Ubuntu 24.04.2 LTS\"\n", "Ubuntu 24.04.2 LTS"),
+                                          ("NAME=Ubuntu\n", None),
+                                          ("PRETTY_NAME=\"unterminated\n", None)):
+                    release.write_text(content)
+                    self.assertEqual(health._os_pretty_name(), expected)
+
+    def test_os_display_and_json_evidence(self):
+        results = self.results()
+        results[0]["data"]["os_pretty_name"] = "Ubuntu 24.04.2 LTS"
+        output = io.StringIO()
+        with mock.patch.object(health, "_use_color", False), contextlib.redirect_stdout(output):
+            health.print_human(results, [])
+        self.assertIn("  OS           Ubuntu 24.04.2 LTS", output.getvalue())
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            health.print_json(results, [])
+        self.assertEqual(json.loads(output.getvalue())["checks"][0]["data"]["os_pretty_name"], "Ubuntu 24.04.2 LTS")
+
     def test_worker_type_override_color_and_pending_status(self):
         for applied in (True, False):
             results = self.results()
@@ -558,7 +581,8 @@ class DisplayTests(unittest.TestCase):
                         health.print_human(results, [])
                     text = output.getvalue()
                     self.assertIn("(override configured)" if applied else "override set, application unverified", text)
-                    self.assertEqual("\033[35mtest-worker-try\033[0m" in text, color)
+                    code = "36" if applied else "33"
+                    self.assertEqual(f"\033[{code}mtest-worker-try\033[0m" in text, color)
 
     def test_worker_type_override_reads_only_literal_assignments(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -663,7 +687,7 @@ class DisplayTests(unittest.TestCase):
             self.assertNotIn("old-role", text)
             self.assertNotIn("abcdef0123456789", text)
             self.assertNotIn("\n\n", text)
-            self.assertEqual(len(text.splitlines()), 6)
+            self.assertEqual(len(text.splitlines()), 7)
             if color:
                 self.assertIn("\033[35mtest-branch\033[0m", text)
                 self.assertIn("\033[32m✓", text)
