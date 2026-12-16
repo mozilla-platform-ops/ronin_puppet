@@ -27,14 +27,16 @@ trap 'rm -f "$attempt_log"' EXIT
 
 is_temporary_apt_failure() {
   grep -Eiq \
-    'Hash Sum mismatch|Temporary failure resolving|Could not connect to|Unable to connect to|Connection (timed out|failed|reset)|Failed to fetch .* 404[[:space:]]+Not Found' \
+    -e 'Hash Sum mismatch|Temporary failure resolving|Could not connect to|Unable to connect to|Connection (timed out|failed|reset)' \
+    -e 'E: Failed to fetch https?://(security|archive)[.]ubuntu[.]com/ubuntu/pool/[^[:space:]]+[.]deb[[:space:]]+404[[:space:]]+Not Found' \
+    -e 'E: Failed to fetch .*File has unexpected size .*Mirror sync in progress[?]' \
     "$1"
 }
 
 for ((attempt = 1; attempt <= max_attempts; attempt++)); do
   echo "Kitchen converge attempt $attempt of $max_attempts for $target."
 
-  bundle exec kitchen converge "$target" 2>&1 | tee "$attempt_log"
+  KITCHEN_LINUX_ATTEMPT=$attempt bundle exec kitchen converge "$target" 2>&1 | tee "$attempt_log"
   command_statuses=("${PIPESTATUS[@]}")
   kitchen_status=${command_statuses[0]}
   tee_status=${command_statuses[1]}
