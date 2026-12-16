@@ -32,6 +32,12 @@ class linux_generic_worker (
   # set hostname (not sure how this was working before)
   $hostname = $facts['networking']['hostname']
 
+  case $facts['ronin_worker_type_override'] {
+    undef, '': { $effective_worker_type = $worker_type }
+    /\A[A-Za-z0-9_-]+\z/: { $effective_worker_type = $facts['ronin_worker_type_override'] }
+    default: { fail('WORKER_TYPE_OVERRIDE must be a worker type containing only letters, digits, hyphens, or underscores') }
+  }
+
   $start_worker_115_or_newer = versioncmp(regsubst($start_worker_version, '^v', ''), '115.0.0') >= 0
   $generic_worker_115_or_newer = versioncmp(regsubst($generic_worker_version, '^v', ''), '115.0.0') >= 0
 
