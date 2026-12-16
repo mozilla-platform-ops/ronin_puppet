@@ -461,6 +461,12 @@ def check_worker_runner_process():
             data["journal_error"] = str(e)
 
     if not pids:
+        active, sub, svc_cmd = _puppet_service_state()
+        data["check_cmds"] = data.get("check_cmds", []) + [svc_cmd]
+        data["puppet_service_active_state"] = active
+        data["puppet_service_sub_state"] = sub
+        if active == "activating" and not puppet_done():
+            return WARN, "worker waiting for Puppet to finish", data
         return FAIL, "worker process not found", data
     process_detail = "direct launch" if worker_name == "generic-worker" else f"running (pid {pids[0]})"
     if "journal_error" in data:

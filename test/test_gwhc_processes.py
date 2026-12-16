@@ -435,6 +435,35 @@ class JournalTests(unittest.TestCase):
         self.assertTrue(state.startswith("unknown"))
         self.assertIn("--since @1700000002.500000", command)
 
+    def test_missing_worker_during_active_puppet_is_provisioning(self):
+        with mock.patch.object(health, "find_procs_by_name", return_value=[]), \
+             mock.patch.object(health, "_puppet_service_state", return_value=("activating", "start", "systemctl show")), \
+             mock.patch.object(health, "puppet_done", return_value=False), \
+             mock.patch.object(health.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")):
+            status, detail, data = health.check_worker_runner_process()
+            gw_status, gw_detail, gw_data = health.check_generic_worker_process()
+        checks = [
+            {"name": "puppet", "status": health.WARN, "detail": "run in progress",
+             "data": {"service_active_state": "activating"}},
+            {"name": "worker_runner_process", "status": status, "detail": detail, "data": data},
+            {"name": "generic_worker_process", "status": gw_status, "detail": gw_detail, "data": gw_data},
+        ]
+        self.assertEqual(status, health.WARN)
+        self.assertEqual(health.summarize(checks)[0], "PROVISIONING")
+        self.assertEqual(health.overall(checks), health.PASS)
+        checks.append({"name": "disk_free", "status": health.FAIL, "detail": "full", "data": {}})
+        self.assertEqual(health.summarize(checks)[0], "DEGRADED")
+        self.assertEqual(health.overall(checks), health.FAIL)
+
+    def test_missing_worker_remains_failure_without_verified_startup(self):
+        for active, done in (("inactive", False), ("failed", False), ("activating", True), ("unknown", False)):
+            with self.subTest(active=active, done=done), \
+                 mock.patch.object(health, "find_procs_by_name", return_value=[]), \
+                 mock.patch.object(health, "_puppet_service_state", return_value=(active, "start", "systemctl show")), \
+                 mock.patch.object(health, "puppet_done", return_value=done), \
+                 mock.patch.object(health.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")):
+                self.assertEqual(health.check_worker_runner_process()[0], health.FAIL)
+
     def test_task_patterns_and_empty_query(self):
         for stdout, expected in (
             ("Starting task feature\nExecuting command", "task running"),
