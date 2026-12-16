@@ -7,6 +7,11 @@ worker_metadata:
   workerType: "%{lookup('gw.worker_type')}"
   provisionerId: "%{lookup('gw.provisioner_id')}"
 
+# Role-owned Taskcluster worker version, read by profiles::worker ahead of
+# vault's worker.taskcluster_version (the value under `worker:` below is
+# shadowed by vault and never used). 118 needs macOS 12+ (Go 1.27).
+taskcluster_version: '118.0.0'
+
 worker:
   taskcluster_version: 60.3.4
   provider_type: standalone
