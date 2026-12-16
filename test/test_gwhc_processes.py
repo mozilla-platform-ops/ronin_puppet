@@ -545,6 +545,34 @@ class JournalTests(unittest.TestCase):
 
 
 class DisplayTests(unittest.TestCase):
+    def test_worker_type_override_color_and_pending_status(self):
+        for applied in (True, False):
+            results = self.results()
+            results[0]["data"].update(worker_type_override="test-worker-try", worker_type_override_applied=applied)
+            if applied:
+                results[0]["data"]["worker_type"] = "test-worker-try"
+            for color in (True, False):
+                with self.subTest(applied=applied, color=color):
+                    output = io.StringIO()
+                    with mock.patch.object(health, "_use_color", color), contextlib.redirect_stdout(output):
+                        health.print_human(results, [])
+                    text = output.getvalue()
+                    self.assertIn("(override configured)" if applied else "override set, application unverified", text)
+                    self.assertEqual("\033[35mtest-worker-try\033[0m" in text, color)
+
+    def test_worker_type_override_reads_only_literal_assignments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory) / "ronin_settings"
+            with mock.patch.object(health, "PUPPET_SETTINGS", str(settings)):
+                for content, expected in (("PUPPET_BRANCH=master\n", None),
+                                          ("# WORKER_TYPE_OVERRIDE=foo\n", None),
+                                          ("export WORKER_TYPE_OVERRIDE='test-worker'\n", "test-worker"),
+                                          ("WORKER_TYPE_OVERRIDE=$(touch /tmp/nope)\n", None)):
+                    with self.subTest(content=content):
+                        settings.write_text(content)
+                        result = health._worker_type_override()
+                        self.assertEqual(result[0] if result else None, expected)
+
     def test_launch_mode_comes_from_configured_wrapper(self):
         for command, expected in (("/usr/local/bin/start-worker \"$@\"", "runner"),
                                   ("/usr/local/bin/generic-worker run --config x", "direct"),

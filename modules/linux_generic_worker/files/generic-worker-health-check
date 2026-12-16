@@ -6,6 +6,7 @@
 import argparse
 import datetime
 import email.utils
+import hashlib
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import urllib.request
 # ── constants ─────────────────────────────────────────────────────────────────
 
 PUPPET_METADATA = "/etc/puppet/last_run_metadata.json"
+PUPPET_SETTINGS = "/etc/puppet/ronin_settings"
 JSON_SCHEMA_VERSION = 1
 _UNVERSIONED = object()
 PUPPET_DONE_SENTINEL = "/run/puppet/run_done"
@@ -546,6 +548,30 @@ def _puppet_service_state():
         return "unknown", "unknown", cmd_str
 
 
+def _worker_type_override():
+    """Read a literal override without executing the shell settings file."""
+    try:
+        with open(PUPPET_SETTINGS, "rb") as source:
+            contents = source.read()
+        value = None
+        for line in contents.decode("utf-8").splitlines():
+            if not re.match(r"^\s*(?:export\s+)?WORKER_TYPE_OVERRIDE\s*=", line):
+                continue
+            words = shlex.split(line, comments=True)
+            if words and words[0] == "export":
+                words = words[1:]
+            if len(words) != 1 or not words[0].startswith("WORKER_TYPE_OVERRIDE="):
+                return None
+            value = words[0].split("=", 1)[1]
+            if not re.fullmatch(r"[A-Za-z0-9_-]*", value):
+                return None
+        if not value:
+            return None
+        return value, hashlib.sha256(contents).hexdigest()
+    except (OSError, UnicodeError, ValueError):
+        return None
+
+
 def check_puppet():
     data = {"metadata_path": PUPPET_METADATA,
             "equiv_cmds": ["journalctl -u run-puppet -b --no-pager"]}
@@ -562,6 +588,19 @@ def check_puppet():
                 data["worker_type"] = worker_type
     except (OSError, ValueError, AttributeError):
         pass
+
+    override = _worker_type_override()
+    if override:
+        value, settings_sha = override
+        data["worker_type_override"] = value
+        try:
+            with open(PUPPET_METADATA) as f:
+                applied_sha = json.load(f).get("override_sha")
+        except (OSError, ValueError, AttributeError):
+            applied_sha = None
+        data["worker_type_override_applied"] = bool(
+            applied_sha == settings_sha and data.get("worker_type") == value
+        )
 
     active, sub, svc_cmd = _puppet_service_state()
     data["service_active_state"] = active
@@ -883,7 +922,15 @@ def print_human(results, warnings, verbose=False, debug=False):
     role = pdata.get('configured_role') or pdata.get('role') or 'unknown'
     role_suffix = "" if pdata.get("configured_role") else " (last run)"
     print(f"  {'Role':<13}{role}{role_suffix}")
-    print(f"  {'Worker type':<13}{pdata.get('worker_type') or 'unknown'} (configured)")
+    worker_type = pdata.get('worker_type') or 'unknown'
+    override = pdata.get("worker_type_override")
+    if override and pdata.get("worker_type_override_applied"):
+        worker_type_text = purple(worker_type) + " (override configured)"
+    elif override:
+        worker_type_text = f"{worker_type} (configured); override set, application unverified: {purple(override)}"
+    else:
+        worker_type_text = f"{worker_type} (configured)"
+    print(f"  {'Worker type':<13}{worker_type_text}")
     branch = pdata.get("git_branch") or "unknown"
     sha = pdata.get("git_sha") or "unknown"
     if branch == "HEAD":
