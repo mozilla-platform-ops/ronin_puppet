@@ -4,6 +4,7 @@
 
 class roles_profiles::profiles::macos_lsdb {
   class { 'macos_lsdb':
-    enabled => true,
+    enabled            => true,
+    reset_threshold_mb => lookup('lsdb_reset_threshold_mb', Integer[0], 'first', 0),
   }
 }

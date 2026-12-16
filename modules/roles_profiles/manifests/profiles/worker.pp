@@ -44,6 +44,17 @@ class roles_profiles::profiles::worker {
       # (the default) keeps every binary on the ad-hoc GitHub release asset.
       $signed_binaries = lookup('taskcluster_signed_binaries', Hash[String, String], 'first', {})
 
+      # Where the worker binaries come from, opt-in per role: the GitHub repo
+      # whose releases hold them, and a suffix for the asset names ('-catalina'
+      # for the macOS 10.15 builds). TOP-LEVEL role keys for the same reason as
+      # taskcluster_version above.
+      $taskcluster_repo = lookup('taskcluster_repo', String, 'first', 'taskcluster/taskcluster')
+      $taskcluster_asset_suffix = lookup('taskcluster_asset_suffix', String, 'first', '')
+
+      # Worker binaries to ad-hoc sign, opt-in per role (amd64 multiuser hosts,
+      # whose TCC grants are cdhash-anchored). TOP-LEVEL role key, as above.
+      $adhoc_sign_binaries = lookup('taskcluster_adhoc_sign_binaries', Array[String], 'first', [])
+
       # Free-space floor for the between-tasks OS cache reclaim, opt-in per role.
       # Unset means the feature is absent entirely rather than merely inert, so a
       # role that does not ask for it gains no script, no sudoers rule and an
@@ -96,6 +107,9 @@ class roles_profiles::profiles::worker {
       class { 'worker_runner':
         taskcluster_version       => $taskcluster_version,
         signed_binaries           => $signed_binaries,
+        taskcluster_repo          => $taskcluster_repo,
+        taskcluster_asset_suffix  => $taskcluster_asset_suffix,
+        adhoc_sign_binaries       => $adhoc_sign_binaries,
         provider_type             => lookup('worker.provider_type'),
         root_url                  => 'https://firefox-ci-tc.services.mozilla.com',
         client_id                 => lookup('worker.client_id'),

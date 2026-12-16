@@ -20,6 +20,8 @@ def change_workertype(file_path, worker_type):
         is_json = content.lstrip().startswith('{')
         if is_json:
             data = json.loads(content)
+            if data.get('workerType') == worker_type:
+                return
             data['workerType'] = worker_type
             output = json.dumps(data, indent=4) + '\n'
         else:
@@ -27,7 +29,11 @@ def change_workertype(file_path, worker_type):
 
             data = yaml.safe_load(content)
             provisioner_id = data['workerConfig']['provisionerId']
-            data['provider']['workerPoolID'] = f'{provisioner_id}/{worker_type}'
+            worker_pool_id = f'{provisioner_id}/{worker_type}'
+            if (data['provider'].get('workerPoolID') == worker_pool_id
+                    and data['workerConfig'].get('workerType') == worker_type):
+                return
+            data['provider']['workerPoolID'] = worker_pool_id
             data['workerConfig']['workerType'] = worker_type
             output = yaml.safe_dump(data, default_flow_style=False, indent=4)
         config.seek(0)

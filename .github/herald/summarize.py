@@ -5,13 +5,13 @@ Reads a commit's diff and changed-file list, asks Claude (Sonnet 5 by default)
 to describe the change, and emits the ``ai_summary`` object the event schema
 expects (see schema/event.schema.json → ai_summary).
 
-**The event must always flow.** Any failure — missing API key, network error,
+**The event must always flow.** Any failure — missing credentials, network error,
 rate limit, a model refusal, or malformed output — is caught and turned into an
 error-shaped summary (``description: null``, ``error: "<why>"``) so Herald
 renders a stub entry instead of dropping the change. That is exactly the
 AI-failure path modeled in examples/event-example-ai-failure.json.
 
-Auth: the Anthropic SDK reads ANTHROPIC_API_KEY from the environment.
+GitHub Actions authenticates with workload identity federation.
 
 Usage:
     python summarize.py --diff <patch-file> --files <changed-files-list>
@@ -24,6 +24,8 @@ import json
 import os
 import sys
 from datetime import datetime, timezone
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 DEFAULT_MODEL = "claude-sonnet-5"
 
@@ -110,11 +112,35 @@ def error_summary(message: str, model: str) -> dict:
     }
 
 
+def _github_identity_token() -> str:
+    endpoint = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+    separator = "&" if "?" in endpoint else "?"
+    request = Request(
+        endpoint + separator + urlencode({"audience": "https://api.anthropic.com"}),
+        headers={"Authorization": f"Bearer {os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']}"},
+    )
+    with urlopen(request, timeout=30) as response:
+        token = json.load(response)["value"]
+    if not isinstance(token, str) or not token.strip():
+        raise ValueError("GitHub did not return an OIDC token")
+    return token
+
+
 def generate_summary(subject: str, files: list[str], diff: str, model: str) -> dict:
     """Call Claude and return a success-shaped ai_summary. Raises on any failure."""
     import anthropic  # imported here so an install/import failure hits the error path
 
-    client = anthropic.Anthropic()
+    rule_id = os.environ.get("ANTHROPIC_FEDERATION_RULE_ID")
+    credentials = None
+    if rule_id:
+        credentials = anthropic.WorkloadIdentityCredentials(
+            identity_token_provider=_github_identity_token,
+            federation_rule_id=rule_id,
+            organization_id=os.environ["ANTHROPIC_ORGANIZATION_ID"],
+            service_account_id=os.environ["ANTHROPIC_SERVICE_ACCOUNT_ID"],
+            workspace_id=os.environ["ANTHROPIC_WORKSPACE_ID"],
+        )
+    client = anthropic.Anthropic(credentials=credentials)
     response = client.messages.create(
         model=model,
         max_tokens=1024,

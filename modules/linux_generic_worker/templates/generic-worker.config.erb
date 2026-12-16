@@ -24,7 +24,7 @@
   'workerGroup' => @worker_group,
   'workerId' => @hostname,
   'workerLocation' => { 'cloud' => 'standalone' }.to_json,
-  'workerType' => @worker_type,
+  'workerType' => @effective_worker_type,
   'wstAudience' => 'firefoxcitc',
   'wstServerURL' => 'https://firefoxci-websocktunnel.services.mozilla.com/'
 }.to_json %>

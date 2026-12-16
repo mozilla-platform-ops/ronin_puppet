@@ -4,12 +4,6 @@ name: Herald reporter
 # Helper scripts live in .github/herald/ (copied from
 # relops-herald/reporter-templates/ronin_puppet/).
 #
-# BUILDOUT NOTE: while this is being developed the push trigger is scoped to the
-# `herald-reporter-dev` branch, NOT master, so real merges to master do not fire
-# it. workflow_dispatch is included so it can be run manually from the Actions
-# tab (which requires this file to exist on the default branch). When the
-# reporter is ready, change `branches: [herald-reporter-dev]` to `[master]`.
-#
 # Prerequisites (see reporter-templates/ronin_puppet/README.md):
 #   * Secrets HERALD_APP_ID and HERALD_APP_PRIVATE_KEY on this repo.
 #   * The relops-herald-dispatch app installed on the TARGET repo relops-herald
@@ -18,14 +12,16 @@ name: Herald reporter
 on:
   workflow_dispatch:
   push:
-    branches: [herald-reporter-dev]
+    branches: [master]
 
 permissions:
   contents: read
   pull-requests: read
+  id-token: write
 
 jobs:
   report:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -54,7 +50,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Install summarizer deps
-        run: pip install anthropic
+        run: pip install 'anthropic>=2.20.0'
 
       - name: Map files to entities
         id: entities
@@ -88,7 +84,10 @@ jobs:
         id: summary
         if: steps.entities.outputs.no_entities != 'true'
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           COMMIT_SUBJECT: ${{ steps.meta.outputs.subject }}
         run: |
           # Capture the diff for the model (summarize.py bounds its size).
