@@ -207,7 +207,7 @@ scriptworker_config:
         sign_chain_of_trust: true
         verify_chain_of_trust: true
         verify_cot_signature: true
-        scriptworker_scripts_revision: "1226d32a45e88f9047f83eb1014b4637814e278c"
+        scriptworker_scripts_revision: "69a853aa83ea5124e6b6674b9d56fcb478a02b9b"
         # Pins both the uv-managed interpreter and the venvs built from it. A bump
         # here rebuilds every scriptworker venv on the next puppet run.
         python_version: "3.14.6"
