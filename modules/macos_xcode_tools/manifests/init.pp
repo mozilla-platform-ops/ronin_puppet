@@ -22,4 +22,14 @@ class macos_xcode_tools (
     unless  => $clt_ok,
     timeout => 1800,
   }
+
+  # Some hosts have a full Xcode installed and selected outside puppet. Until
+  # its license is accepted, xcrun and the /usr/bin developer shims exit 69 for
+  # everyone, so accept it for whichever Xcode.app xcode-select points at.
+  exec { 'accept_xcode_license':
+    command => 'xcodebuild -license accept',
+    path    => ['/usr/bin', '/usr/sbin', '/bin', '/sbin'],
+    onlyif  => "sh -c 'xcode-select -p | grep -q \\.app/'",
+    unless  => 'xcodebuild -license check',
+  }
 }
