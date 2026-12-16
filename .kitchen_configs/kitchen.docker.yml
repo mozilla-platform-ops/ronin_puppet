@@ -1,7 +1,6 @@
 ---
 driver:
   name: docker
-  # Rebuild the driver's apt-get update layer after a failed package fetch.
   use_cache: <%= ENV.fetch('KITCHEN_LINUX_ATTEMPT', '1') == '1' %>
   public_key: <%= require File.expand_path(".kitchen_configs/kitchen_ssh", Dir.pwd); (RoninKitchenSSH.private_key + ".pub").inspect %>
   private_key: <%= require File.expand_path(".kitchen_configs/kitchen_ssh", Dir.pwd); RoninKitchenSSH.private_key.inspect %>
