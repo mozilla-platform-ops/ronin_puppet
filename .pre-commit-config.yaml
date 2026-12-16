@@ -71,6 +71,12 @@ repos:
       language: system
       entry: .pre-commit/templated_script_checker.py
       types: [file]
+    - id: kitchen-windows-transient-test
+      name: Test Kitchen Windows retry classification
+      language: system
+      entry: bash .github/scripts/test_kitchen_windows_transient.sh
+      pass_filenames: false
+      files: '^\.github/(scripts/(test_)?kitchen_windows_transient\.sh|workflows/kitchen-windows\.yml)$'
     - id: kitchen-linux-converge-test
       name: Test Kitchen Linux converge retries
       language: system

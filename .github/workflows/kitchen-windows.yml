@@ -131,17 +131,6 @@ jobs:
             kitchen=(bundle exec ruby -r./test/support/winrm_fs_server2025 -S kitchen)
           fi
           max_attempts=3
-          is_transient_azure_failure() {
-            local log_file="$1"
-
-            # Retry only infrastructure failures a new VM can fix; Puppet
-            # convergence failures need a code/dependency fix. This includes
-            # gallery downloads and WinRM auth before guest startup completes.
-            # Test Kitchen 3.9.1 masks remote-hook auth failures with a NameError.
-            grep -Eqi \
-              'execution expired|WinRM::WinRMHTTPTransportError|WinRM::WinRMAuthorizationError|Errno::(ECONNREFUSED|ECONNRESET|ETIMEDOUT)|OperationPreempted|\bevicted\b|AllocationFailed|OverconstrainedAllocationRequest|SkuNotAvailable|InternalServerError|Error trying to download nupkg|Azure returned HTTP 429|TooManyRequests' \
-              "$log_file"
-          }
           is_azure_throttled() {
             grep -Eqi 'Azure returned HTTP 429|TooManyRequests' "$1"
           }
@@ -158,7 +147,7 @@ jobs:
               exit 0
             fi
 
-            if ! is_transient_azure_failure "$attempt_log"; then
+            if ! bash .github/scripts/kitchen_windows_transient.sh "$attempt_log"; then
               echo "::error::Kitchen failed without a recognized Azure/WinRM transient error; not retrying."
               exit "$kitchen_status"
             fi
