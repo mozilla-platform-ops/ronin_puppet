@@ -568,8 +568,8 @@ class DisplayTests(unittest.TestCase):
             text = output.getvalue()
             self.assertIn(expected, text)
             self.assertLess(text.index("Worker runner"), text.index("Generic worker"))
-            self.assertLess(text.index("Generic worker"), text.index("Worker logs"))
-            self.assertIn("Worker logs     recent journal entries", text)
+            self.assertLess(text.index("Generic worker"), text.index("Worker journal"))
+            self.assertIn("Worker journal  recent entries", text)
             json_output = io.StringIO()
             with contextlib.redirect_stdout(json_output):
                 health.print_json([row, worker], [])
@@ -651,7 +651,7 @@ class DisplayTests(unittest.TestCase):
         with mock.patch.object(health, "_use_color", True), contextlib.redirect_stdout(output):
             health.print_human(results, [])
         self.assertNotIn("\033[35m", output.getvalue())
-        self.assertIn("Task active — wait for completion before rebooting.", output.getvalue())
+        self.assertIn("  Task         active — wait for completion before rebooting\n\n", output.getvalue())
         json_output = io.StringIO()
         with contextlib.redirect_stdout(json_output):
             health.print_json(results, [])
@@ -659,6 +659,27 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(report["state"], "WORKING")
         self.assertEqual(report["warnings"], [])
         self.assertEqual(report["checks"][1]["name"], "generic_worker_process")
+
+    def test_worker_journal_silence_during_task_is_informational(self):
+        results = self.results()
+        results[1]["data"]["task_state"] = "task running"
+        runner = {"name": "worker_runner_process", "status": health.WARN, "detail": "no recent journal",
+                  "data": {"launch_mode": "direct", "worker_pids": [1234], "journal_recent": False}}
+        results.append(runner)
+        output = io.StringIO()
+        with mock.patch.object(health, "_use_color", False), contextlib.redirect_stdout(output):
+            health.print_human(results, [])
+        self.assertIn("·  Worker journal  no entries in the last 15 minutes; task running", output.getvalue())
+        json_output = io.StringIO()
+        with contextlib.redirect_stdout(json_output):
+            health.print_json(results, [])
+        self.assertEqual(json.loads(json_output.getvalue())["checks"][-1], runner)
+
+        runner["data"]["journal_error"] = "exit 1"
+        output = io.StringIO()
+        with mock.patch.object(health, "_use_color", False), contextlib.redirect_stdout(output):
+            health.print_human(results, [])
+        self.assertIn("⚠  Worker journal  journal query failed: exit 1", output.getvalue())
 
     def test_context_reads_worker_type_without_reporting_secrets(self):
         with tempfile.TemporaryDirectory() as directory:

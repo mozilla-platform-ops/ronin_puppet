@@ -894,7 +894,8 @@ def print_human(results, warnings, verbose=False, debug=False):
     if verbose or debug:
         print(dim(f"Full SHA: {sha}"))
     if state == "WORKING":
-        print("Task active — wait for completion before rebooting.")
+        print(f"  {'Task':<13}active — wait for completion before rebooting")
+        print()
 
     if ov == FAIL:
         if state == "RECOVERING":
@@ -930,19 +931,23 @@ def print_human(results, warnings, verbose=False, debug=False):
                 log_status, log_detail = WARN, f"journal query failed: {data['journal_error']}"
             elif "journal_recent" in data:
                 log_status = PASS if data["journal_recent"] else WARN
-                log_detail = "recent journal entries" if data["journal_recent"] else f"no journal entries in the last {GW_LOG_STALE_MINUTES} minutes"
+                log_detail = "recent entries" if data["journal_recent"] else f"no entries in the last {GW_LOG_STALE_MINUTES} minutes"
+                if not data["journal_recent"] and state == "WORKING":
+                    log_status, log_detail = PASS, f"no entries in the last {GW_LOG_STALE_MINUTES} minutes; task running"
             elif "log_age_minutes" in data:
                 age = data["log_age_minutes"]
                 log_status = PASS if age <= GW_LOG_STALE_MINUTES else WARN
                 log_detail = f"logs {age} min old"
             else:
                 log_status, log_detail = WARN, "log freshness unknown"
-            ordered.append({"name": "worker_logs_display", "status": log_status, "detail": log_detail})
+            informational = "journal_recent" in data and not data["journal_recent"] and state == "WORKING" and not data.get("journal_error")
+            ordered.append({"name": "worker_logs_display", "status": log_status, "detail": log_detail,
+                            "data": {"informational": informational, "journal": "journal_recent" in data or bool(data.get("journal_error"))}})
         else:
             ordered.insert(next((i for i, row in enumerate(ordered) if row["name"] == "generic_worker_process"), len(ordered)), runner)
     for r in ordered:
         s = r["status"]
-        if (r["name"] == "operator_hold" and s == PASS and r.get("data", {}).get("active") is False) or r.get("data", {}).get("unused") is True:
+        if (r["name"] == "operator_hold" and s == PASS and r.get("data", {}).get("active") is False) or r.get("data", {}).get("unused") is True or r.get("data", {}).get("informational") is True:
             marker = dim("·")
         elif s == PASS:
             marker = green("✓")
@@ -951,6 +956,8 @@ def print_human(results, warnings, verbose=False, debug=False):
         else:
             marker = red("✗")
         name = {"worker_runner_display": "Worker runner", "worker_logs_display": "Worker logs"}.get(r["name"], DISPLAY_NAMES.get(r["name"], r["name"]))
+        if r["name"] == "worker_logs_display" and r.get("data", {}).get("journal"):
+            name = "Worker journal"
         detail = _format_detail(r, verbose=verbose or debug)
         if (r["name"] == "operator_hold" and s == PASS and r.get("data", {}).get("active") is False) or r.get("data", {}).get("unused") is True:
             detail = dim(detail)
