@@ -156,7 +156,7 @@ jobs:
 
           Latest stable taskcluster: **${LATEST}**
 
-          Proposed staging bumps (capped per each pool's macOS/Go-toolchain ceiling):
+          Proposed staging bumps (capped at a pool's macOS/Go-toolchain ceiling, where it has one):
           $(echo -e "${SUMMARY}")
 
           ### Validate before merging
