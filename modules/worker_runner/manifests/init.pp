@@ -259,6 +259,16 @@ class worker_runner (
                     refreshonly => true,
                     subscribe   => File['/usr/local/bin/generic-worker-multiuser'],
                 }
+
+                # generic-worker sets autologin for the pinned user but leaves
+                # autoLoginUserScreenLocked alone. At 1 macOS locks the screen right
+                # after the autologin and every task runs behind the lock screen
+                # (found on r8-202). multiuser-static gets the same 0 from
+                # macos_utils::autologin_user.
+                exec { 'multiuser-autologin-screen-unlocked':
+                    command => '/usr/bin/defaults write /Library/Preferences/com.apple.loginwindow autoLoginUserScreenLocked -int 0',
+                    unless  => '/bin/test "$(/usr/bin/defaults read /Library/Preferences/com.apple.loginwindow autoLoginUserScreenLocked 2>/dev/null)" = 0',
+                }
             }
 
             # Create worker data dir
