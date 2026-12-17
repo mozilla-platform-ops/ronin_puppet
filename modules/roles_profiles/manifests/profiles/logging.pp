@@ -5,12 +5,13 @@
 class roles_profiles::profiles::logging (
   String $worker_type         = '',  # not used by windows
   String $stackdriver_project = 'none',
-  String $syslog_host         = 'syslog1.private.mdc1.mozilla.com',
-  Integer $syslog_port        = 514,
+  Optional[String] $syslog_host = undef,
+  Optional[Integer] $syslog_port = undef,
   String $mac_log_level       = '17',
   Boolean $tail_worker_logs   = false,
   Optional[String] $worker_stdout = undef,
   Optional[String] $worker_stderr = undef,
+  Boolean $limit_papertrail_buffer = true,
 ) {
   # use a single write-only service account for each project
   $stackdriver_keyid    = lookup("stackdriver.${stackdriver_project}.keyid", { 'default_value' => '' })
@@ -45,18 +46,31 @@ class roles_profiles::profiles::logging (
       # https://bugzilla.mozilla.org/show_bug.cgi?id=1520947
     }
     'Darwin': {
-      class { 'fluentd':
-        worker_type          => $worker_type,
-        stackdriver_project  => $stackdriver_project,
-        stackdriver_keyid    => $stackdriver_keyid,
-        stackdriver_key      => $stackdriver_key,
-        stackdriver_clientid => $stackdriver_clientid,
-        syslog_host          => lookup('papertrail.host', { 'default_value' => $syslog_host }),
-        syslog_port          => Integer(lookup('papertrail.port', { 'default_value' => $syslog_port })),
-        mac_log_level        => $mac_log_level,
-        tail_worker_logs     => $tail_worker_logs,
-        worker_stdout        => $worker_stdout,
-        worker_stderr        => $worker_stderr,
+      $host = lookup('papertrail.host', { 'default_value' => $syslog_host })
+      $raw_port = lookup('papertrail.port', { 'default_value' => $syslog_port })
+      $port = $raw_port ? {
+        Pattern[/\A[0-9]{1,5}\z/] => Integer($raw_port, 10),
+        default                   => $raw_port,
+      }
+
+      if $host =~ Stdlib::Fqdn and $port =~ Integer[1, 65535] {
+        $type = $worker_type ? { '' => $facts['puppet_role'], default => $worker_type }
+        class { 'fluentd':
+          worker_type             => $type,
+          stackdriver_project     => $stackdriver_project,
+          stackdriver_keyid       => $stackdriver_keyid,
+          stackdriver_key         => $stackdriver_key,
+          stackdriver_clientid    => $stackdriver_clientid,
+          syslog_host             => $host,
+          syslog_port             => $port,
+          mac_log_level           => $mac_log_level,
+          tail_worker_logs        => $tail_worker_logs,
+          worker_stdout           => $worker_stdout,
+          worker_stderr           => $worker_stderr,
+          limit_papertrail_buffer => $limit_papertrail_buffer,
+        }
+      } else {
+        warning('Skipping Fluentd: expected a valid hostname and a port from 1 to 65535')
       }
     }
     default: {
