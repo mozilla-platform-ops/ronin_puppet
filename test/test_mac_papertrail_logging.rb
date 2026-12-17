@@ -25,13 +25,6 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
     'packages::setup::default_bucket' => 'test-bucket',
     'packages::setup::default_s3_domain' => 'example.invalid'
   }))
-  {
-    'r8' => { 'papertrail' => { 'host' => 'r8.papertrail.test', 'port' => 12345 } },
-    'm4' => { 'papertrail' => { 'host' => 'm4.papertrail.test', 'port' => '23456' } },
-    'missing' => { 'papertrail' => { 'host' => 'incomplete.papertrail.test' } }
-  }.each do |name, data|
-    File.write(File.join(data_dir, "#{name}.yaml"), YAML.dump(data))
-  end
 
   Puppet.initialize_settings([
     '--confdir', tmp, '--vardir', tmp, '--logdir', tmp,
@@ -54,7 +47,8 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
     }
   PUPPET
 
-  compile = lambda do |test_case, architecture|
+  compile = lambda do |test_case, architecture, destination = {}|
+    File.write(File.join(data_dir, "#{test_case}.yaml"), YAML.dump('papertrail' => destination))
     environment = Puppet::Node::Environment.create(
       :production, [File.join(repo_root, 'modules'), File.join(repo_root, 'r10k_modules')], manifest
     )
@@ -72,9 +66,9 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
     )
   end
 
-  { 'r8' => ['x86_64', 'r8.papertrail.test', 12345],
-    'm4' => ['arm64', 'm4.papertrail.test', 23456] }.each do |test_case, (architecture, host, port)|
-    catalog = compile.call(test_case, architecture)
+  { 'r8' => ['x86_64', 1], 'm4' => ['arm64', '65535'] }.each do |test_case, (architecture, port)|
+    host = "#{test_case}.papertrail.test"
+    catalog = compile.call(test_case, architecture, 'host' => host, 'port' => port)
     config = catalog.resource('File', '/etc/td-agent/td-agent.conf')
     raise "#{test_case}: Papertrail config is missing" unless config
     rendered = config[:content]
@@ -91,10 +85,15 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
     puts "Passed: #{test_case.upcase} Mac mini Papertrail catalog"
   end
 
-  missing_catalog = compile.call('missing', 'x86_64')
-  raise 'incomplete Papertrail secrets must not configure fluentd' if missing_catalog.resource('Class', 'fluentd')
-  raise 'incomplete Papertrail secrets must not render a config' if missing_catalog.resource('File', '/etc/td-agent/td-agent.conf')
-  puts 'Passed: incomplete Papertrail secrets skipped'
+  host = 'logs.papertrail.test'
+  [{ 'host' => host }, { 'port' => 12345 }, { 'host' => '', 'port' => 12345 },
+   { 'host' => ' ', 'port' => 12345 }, { 'host' => host, 'port' => '' },
+   { 'host' => host, 'port' => 'bad' }, { 'host' => host, 'port' => 0 },
+   { 'host' => host, 'port' => '65536' }].each_with_index do |destination, index|
+    catalog = compile.call("invalid#{index}", 'x86_64', destination)
+    raise "unexpected Fluentd configuration for #{destination}" if catalog.resource('Class', 'fluentd')
+  end
+  puts 'Passed: missing and invalid Papertrail destinations skipped'
 
   signing = compile.call('signing', 'arm64')
   fluentd = signing.resource('Class', 'fluentd')

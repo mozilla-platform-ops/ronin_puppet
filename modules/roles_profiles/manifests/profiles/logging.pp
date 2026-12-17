@@ -47,9 +47,13 @@ class roles_profiles::profiles::logging (
     }
     'Darwin': {
       $host = lookup('papertrail.host', { 'default_value' => $syslog_host })
-      $port = lookup('papertrail.port', { 'default_value' => $syslog_port })
+      $raw_port = lookup('papertrail.port', { 'default_value' => $syslog_port })
+      $port = $raw_port ? {
+        Pattern[/\A[0-9]{1,5}\z/] => Integer($raw_port, 10),
+        default                   => $raw_port,
+      }
 
-      if $host and $port {
+      if $host =~ Stdlib::Fqdn and $port =~ Integer[1, 65535] {
         # The Intel td-agent package needs Rosetta before installing gems on ARM.
         Exec <| title == 'install_rosetta_2' |> -> Class['packages::td_agent']
 
@@ -61,7 +65,7 @@ class roles_profiles::profiles::logging (
           stackdriver_key         => $stackdriver_key,
           stackdriver_clientid    => $stackdriver_clientid,
           syslog_host             => $host,
-          syslog_port             => Integer($port),
+          syslog_port             => $port,
           mac_log_level           => $mac_log_level,
           tail_worker_logs        => $tail_worker_logs,
           worker_stdout           => $worker_stdout,
@@ -69,7 +73,7 @@ class roles_profiles::profiles::logging (
           limit_papertrail_buffer => $limit_papertrail_buffer,
         }
       } else {
-        warning('Papertrail logging needs a host and port from Hiera')
+        warning('Skipping Fluentd: expected a valid hostname and a port from 1 to 65535')
       }
     }
     default: {
