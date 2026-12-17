@@ -54,9 +54,6 @@ class roles_profiles::profiles::logging (
       }
 
       if $host =~ Stdlib::Fqdn and $port =~ Integer[1, 65535] {
-        # The Intel td-agent package needs Rosetta before installing gems on ARM.
-        Exec <| title == 'install_rosetta_2' |> -> Class['packages::td_agent']
-
         $type = $worker_type ? { '' => $facts['puppet_role'], default => $worker_type }
         class { 'fluentd':
           worker_type             => $type,

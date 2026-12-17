@@ -81,7 +81,9 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
 
     rosetta = catalog.resource('Exec', 'install_rosetta_2')
     raise 'Intel catalog must not install Rosetta' if architecture == 'x86_64' && rosetta
-    raise 'M4 catalog must include Rosetta setup' if architecture == 'arm64' && !rosetta
+    if architecture == 'arm64'
+      raise 'M4 must install Rosetta before td-agent' unless rosetta && Array(rosetta[:before]).include?('Class[Packages::Td_agent]')
+    end
     puts "Passed: #{test_case.upcase} Mac mini Papertrail catalog"
   end
 
