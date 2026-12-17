@@ -47,6 +47,19 @@ class VersionsTests(unittest.TestCase):
         self.assertIsNone(data['versions']['start-worker'])
         self.assertEqual(data['versions']['taskcluster-proxy'], '115.0.1')
 
+    def test_session_worker_version_comes_from_running_executable(self):
+        def version(cmd, **kwargs):
+            value = '119.0.0' if cmd[0] == '/proc/1234/exe' else '115.0.1'
+            return types.SimpleNamespace(returncode=0, stdout=f'{value}\n', stderr='')
+        with mock.patch.dict(check.__globals__, {'_session_worker_pids': lambda: [1234]}), \
+             mock.patch('os.path.exists', side_effect=lambda p: not p.endswith('/start-worker')), \
+             mock.patch('subprocess.run', side_effect=version) as run:
+            status, _, data = check()
+        self.assertEqual(status, health['PASS'])
+        self.assertEqual(data['versions']['generic-worker'], '119.0.0')
+        self.assertEqual(data['versions']['taskcluster-proxy'], '115.0.1')
+        self.assertIn(['/proc/1234/exe', '--short-version'], [call.args[0] for call in run.call_args_list])
+
     def test_legacy_version_fallback_and_mixed_versions(self):
         def version(cmd, **kwargs):
             if cmd[-1] == '--short-version':

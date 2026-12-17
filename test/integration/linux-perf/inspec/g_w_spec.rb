@@ -79,6 +79,7 @@ if static_worker
     its('mode') { should cmp '0644' }
     its('content') { should match %r{WorkingDirectory=/var/lib/generic-worker} }
     its('content') { should match %r{ExecStart=/usr/local/bin/run-generic-worker-root\.sh$} }
+    its('content') { should match /^Environment=GW_SESSION_AGENT=1$/ }
   end
 
   describe service('generic-worker.service') do
@@ -89,6 +90,19 @@ if static_worker
     it { should exist }
     it { should be_owned_by 'root' }
     it { should be_grouped_into 'root' }
+    its('mode') { should cmp '0700' }
+    its('content') { should match %r{/usr/local/bin/generic-worker-session-test} }
+  end
+
+  describe file('/home/cltbld/.config/autostart/generic-worker-session-agent.desktop') do
+    it { should exist }
+    it { should be_owned_by 'cltbld' }
+    its('content') { should match %r{^Exec=/usr/local/bin/generic-worker-session-test launch-agent$} }
+  end
+
+  describe file('/home/cltbld/tasks/cltbld') do
+    it { should be_directory }
+    it { should be_owned_by 'cltbld' }
     its('mode') { should cmp '0700' }
   end
 
@@ -122,6 +136,9 @@ if static_worker
     its('mode') { should cmp '0600' }
   end
 else
+  describe file('/home/cltbld/.config/autostart/generic-worker-session-agent.desktop') do
+    it { should_not exist }
+  end
   describe file('/etc/systemd/system/generic-worker.service') do
     it { should_not exist }
   end
@@ -163,7 +180,8 @@ if direct_worker
   end
 
   describe file(worker_launcher) do
-    its('content') { should include '/usr/local/bin/generic-worker run --config' }
+    expected_command = static_worker ? "'/usr/local/bin/generic-worker-session-test' run --config" : '/usr/local/bin/generic-worker run --config'
+    its('content') { should include expected_command }
     its('content') { should_not include '/usr/local/bin/start-worker' }
   end
 else

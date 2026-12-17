@@ -48,7 +48,18 @@ rm -f tasks-resolved-count.txt
 
 lifecycle_log emit worker_started
 <% if @generic_worker_115_or_newer -%>
-/usr/local/bin/generic-worker run --config '<%= @generic_worker_config_path %>' 2>&1 | logger -t generic-worker
+<% if @session_agent_enabled -%>
+# The prototype is installed separately by the operator, not downloaded by
+# Puppet. Refuse to start if it is missing or writable by the task user.
+if [ -L '<%= @generic_worker_run_binary %>' ] || [ ! -s '<%= @generic_worker_run_binary %>' ] || [ ! -x '<%= @generic_worker_run_binary %>' ] || \
+   [ "$(/usr/bin/stat -c %u '<%= @generic_worker_run_binary %>')" != 0 ] || \
+   [ -n "$(/usr/bin/find '<%= @generic_worker_run_binary %>' -prune -perm /022 -print)" ] || \
+   ! /usr/bin/sudo -u '<%= @user %>' /usr/bin/test -x '<%= @generic_worker_run_binary %>'; then
+    echo 'Session-agent prototype binary is missing or has unsafe permissions' >&2
+    exit 69
+fi
+<% end -%>
+'<%= @generic_worker_run_binary %>' run --config '<%= @generic_worker_config_path %>' 2>&1 | logger -t generic-worker
 <% else -%>
 /usr/local/bin/start-worker /etc/start-worker.yml 2>&1 | logger -t generic-worker
 <% end -%>
