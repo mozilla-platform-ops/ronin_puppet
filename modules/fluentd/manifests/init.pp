@@ -12,6 +12,7 @@ class fluentd (
   Integer $syslog_port         = lookup('papertrail.port', { 'default_value' => 514 }),
   String $mac_log_level        = '17',
   Boolean $tail_worker_logs    = false,
+  Boolean $limit_papertrail_buffer = false,
   String $worker_stdout        = '/var/opt/generic-worker/service.stdout.log',
   String $worker_stderr        = '/var/opt/generic-worker/service.stderr.log',
 ) {

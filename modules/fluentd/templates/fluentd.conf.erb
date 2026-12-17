@@ -245,6 +245,10 @@
     <buffer>
       @type file
       path /var/log/td-agent/papertrail_buffer
+<% if @limit_papertrail_buffer -%>
+      total_limit_size 512m
+      overflow_action drop_oldest_chunk
+<% end -%>
       flush_mode interval
       retry_type exponential_backoff
       retry_max_interval 97s

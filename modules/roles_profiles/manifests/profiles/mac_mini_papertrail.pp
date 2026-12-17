@@ -14,9 +14,10 @@ class roles_profiles::profiles::mac_mini_papertrail {
       include packages::rosetta_2
       Class['packages::rosetta_2'] -> Class['packages::td_agent']
       class { 'fluentd':
-        worker_type => $facts['puppet_role'],
-        syslog_host => $host,
-        syslog_port => Integer($port),
+        worker_type             => $facts['puppet_role'],
+        syslog_host             => $host,
+        syslog_port             => Integer($port),
+        limit_papertrail_buffer => true,
       }
     } else {
       warning('Mac mini Papertrail logging needs a host and port from Hiera')

@@ -70,6 +70,10 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
     store = "  <store>\n    @type papertrail\n    papertrail_host #{host}\n    papertrail_port #{port}\n"
     raise "#{test_case}: Papertrail store or endpoint is wrong" unless rendered.include?(store)
 
+    buffer = rendered[%r{<buffer>[^<]*papertrail_buffer[^<]*</buffer>}]
+    raise "#{test_case}: missing Papertrail buffer limit" unless buffer&.include?('total_limit_size 512m')
+    raise "#{test_case}: wrong overflow policy" unless buffer.include?('overflow_action drop_oldest_chunk')
+
     rosetta = catalog.resource('Exec', 'install_rosetta_2')
     raise 'Intel catalog must not install Rosetta' if architecture == 'x86_64' && rosetta
     raise 'M4 catalog must include Rosetta setup' if architecture == 'arm64' && !rosetta
