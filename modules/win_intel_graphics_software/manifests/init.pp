@@ -27,6 +27,7 @@ class win_intel_graphics_software (
   String                   $installer_path,
   String                   $service_name,
   Boolean                  $fail_if_missing,
+  Optional[Pattern[/^[0-9]+\.[0-9]+$/]] $driver_version = undef,
 ) {
   case $facts['os']['name'] {
     'Windows': {
@@ -37,16 +38,19 @@ class win_intel_graphics_software (
       }
 
       $fail_arg = $fail_if_missing ? { true => ' -FailIfMissing', default => '' }
+      $driver_arg = $driver_version ? { undef => '', default => " -DriverVersion '${driver_version}'" }
+      $command = "& '${script}' -Ensure '${ensure}' -InstallerPath '${installer_path}' -ServiceName '${service_name}'${fail_arg}${driver_arg}"
 
-      # The idempotence guard is the mirror image of $ensure: present -> skip when the
-      # service is already there; absent -> skip when it is already gone.
       $guard = $ensure ? {
-        'present' => "if (Get-Service -Name '${service_name}' -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }",
+        'present' => $driver_version ? {
+          undef   => "if (Get-Service -Name '${service_name}' -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }",
+          default => "${command} -CheckOnly",
+        },
         default   => "if (Get-Service -Name '${service_name}' -ErrorAction SilentlyContinue) { exit 1 } else { exit 0 }",
       }
 
       exec { 'intel_graphics_software':
-        command   => "& '${script}' -Ensure '${ensure}' -InstallerPath '${installer_path}' -ServiceName '${service_name}'${fail_arg}",
+        command   => $command,
         provider  => powershell,
         unless    => $guard,
         timeout   => 1800,

@@ -9,13 +9,30 @@ worker_metadata:
 
 # Role-owned Taskcluster worker version (read by profiles::worker; takes
 # precedence over the legacy vault-sourced worker.taskcluster_version below).
-# Pinned to the current running version -- this is a no-op control move.
-taskcluster_version: '60.3.4'
+# Go 1.25+ binaries don't run on macOS 10.15, so this pool uses the
+# <binary>-darwin-amd64-catalina builds that taskcluster publishes from v119
+# (taskcluster/taskcluster#9669).
+taskcluster_version: '119.0.0'
+taskcluster_asset_suffix: '-catalina'
+generic_worker_engine: multiuser-static
+# Under multiuser-static, task processes are started by
+# `generic-worker-multiuser launch-agent`, so it is their responsible process
+# for TCC (screen capture, microphone). Go doesn't sign amd64 binaries, so sign
+# it (and start-worker) or their cdhash-anchored grants are skipped.
+taskcluster_adhoc_sign_binaries:
+  - start-worker
+  - generic-worker-multiuser
 
 # Clear the task user's ~/Library/Application Support/Firefox before every task
 # (bug 2046807). Top-level, not under `worker:`, so vault's `worker:` hash cannot
 # shadow it.
 purge_firefox_app_support: true
+
+# Move root's LaunchServices database aside and reboot once it passes this size.
+# Stale per-task Firefox.app registrations pile up and make runningboardd stall
+# every process launch (xpcshell runs on one busy core). Healthy hosts sit at
+# 30-50 MB; every stalling host was over 80 MB.
+lsdb_reset_threshold_mb: 60
 
 worker:
   taskcluster_version: 60.3.4
@@ -42,7 +59,7 @@ packages_classes:
   - virt_audio_s3
 
 # Package class parameters
-packages::mercurial::version: 6.4.5
+packages::mercurial::version: 7.2.6
 packages::nodejs::version: 12.11.1
 packages::python3::version: 3.11.0
 packages::python3_zstandard::version: 0.22.0

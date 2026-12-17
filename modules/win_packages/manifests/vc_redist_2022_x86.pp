@@ -29,13 +29,10 @@ class win_packages::vc_redist_2022_x86 {
       require                    => File[$installed_check],
     }
 
-    archive { 'vc_redist_2022_x86':
-      ensure  => 'present',
+    file { $pkgpath:
+      ensure  => file,
       source  => "${srcloc}/${pkg}",
-      path    => $pkgpath,
-      creates => $pkgpath,
-      cleanup => false,
-      extract => false,
+      replace => false,
       require => Class['win_packages::staging'],
     }
 
@@ -48,7 +45,7 @@ class win_packages::vc_redist_2022_x86 {
         { identity => 'S-1-5-32-544', rights => ['full'] },
         { identity => 'S-1-5-32-545', rights => ['read', 'execute'] },
       ],
-      require                    => Archive['vc_redist_2022_x86'],
+      require                    => File[$pkgpath],
     }
 
     exec { 'vc_redist_2022_x86install':

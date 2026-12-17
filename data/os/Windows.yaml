@@ -69,8 +69,8 @@ windows:
     relops_az: "https://roninpuppetassets.blob.core.windows.net/binaries/taskcluster"
     relops_s3: "https://s3-us-west-2.amazonaws.com/ronin-puppet-package-repo/Windows/taskcluster"
     download_url: "https://github.com/taskcluster/taskcluster/releases/download"
-    version: "116.0.0"
-    hw_version: "113.1.3"
+    version: "118.1.0"
+    hw_version: "118.1.0"
 
     generic-worker:
       name:
@@ -96,7 +96,6 @@ windows:
   # Mozilla-Build
   mozilla_build:
     version: '4.1'
-    hg_version: '6.2.1'
     py3_pip_version: '26.2.2'
     zstandard_version: '0.19.0'
     psutil_version: '5.9.4'
@@ -127,7 +126,7 @@ windows:
     name: "573.96_grid_win10_win11_server2022_server2025_dch_64bit_international_azure_swl"
     display_name: "NVIDIA Graphics Driver 573.96"
   hg:
-    version: '6.9'
+    version: '7.2.6'
   nssm:
     version: '2.24'
   vac:

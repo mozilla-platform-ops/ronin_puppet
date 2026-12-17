@@ -40,6 +40,7 @@ function Check-Run($Expected) {
 }
 $dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 try {
+    $timingScript = Join-Path $dir 'absent-timing-writer.ps1'
     $results = Join-Path $dir 'results'
     New-Item -ItemType Directory -Path $results -Force | Out-Null
     $binary = Join-Path $dir 'fleetbench-0.4.6.exe'

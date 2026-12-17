@@ -9,11 +9,12 @@ name: Taskcluster binary bump (staging)
 #
 # Per-pool version CEILING is mandatory — generic-worker is Go, and the Go
 # toolchain's macOS floor caps how far each OS can go:
-#   * gecko-t-osx-1015-r8-staging (macOS 10.15 Catalina) -> max v67.1.0
-#       (Go 1.22 is the last to support 10.15; v68.0.0 = Go 1.23 drops it)
+#   * gecko-t-osx-1015-r8-staging (macOS 10.15 Catalina) -> latest stable,
+#       using taskcluster's -catalina builds (taskcluster_asset_suffix), which
+#       every release from v119.0.0 publishes; stock builds need macOS 12+
 #   * gecko-t-osx-1400-r8-staging (macOS 14 Sonoma)       -> latest stable
 #   * gecko-t-osx-1500-m4-staging (macOS 15, arm64)       -> latest stable
-# Blindly pinning the Catalina pool to "latest" would brick it.
+# A role on stock builds whose OS falls below the Go floor needs a ceiling here.
 #
 # NOTE on CI: a PR opened with the default GITHUB_TOKEN does NOT trigger the
 # kitchen/pre-commit workflows (GitHub blocks recursive workflow runs). To get
@@ -60,7 +61,7 @@ jobs:
 
           # role-data file  ->  version ceiling ("" = no cap, use latest)
           declare -A ceiling=(
-            ["data/roles/gecko_t_osx_1015_r8_staging.yaml"]="67.1.0"  # Catalina / Go 1.22 floor
+            ["data/roles/gecko_t_osx_1015_r8_staging.yaml"]=""        # Catalina -> latest ok (-catalina builds)
             ["data/roles/gecko_t_osx_1400_r8_staging.yaml"]=""        # Sonoma  -> latest ok
             ["data/roles/gecko_t_osx_1500_m4_staging.yaml"]=""        # macOS15 -> latest ok
           )
@@ -72,6 +73,13 @@ jobs:
           summary=""
           changed=0
           for file in "${!ceiling[@]}"; do
+            # Roles on Developer-ID-signed binaries need a hand-signed build per
+            # version, and the signed download path has no fallback, so bumping
+            # only taskcluster_version would wedge the pool. Leave them alone.
+            if grep -qE '^taskcluster_signed_binaries:' "$file"; then
+              echo "skip ${file}: pins signed binaries, bump by hand with new signed sha256s"
+              continue
+            fi
             cur="$(grep -E '^taskcluster_version:' "$file" | head -1 | sed -E "s/^taskcluster_version:[[:space:]]*['\"]?([^'\"]+)['\"]?.*/\1/")"
             cap="${ceiling[$file]}"
             target="$latest"
@@ -148,7 +156,7 @@ jobs:
 
           Latest stable taskcluster: **${LATEST}**
 
-          Proposed staging bumps (capped per each pool's macOS/Go-toolchain ceiling):
+          Proposed staging bumps (capped at a pool's macOS/Go-toolchain ceiling, where it has one):
           $(echo -e "${SUMMARY}")
 
           ### Validate before merging

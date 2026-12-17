@@ -10,8 +10,7 @@ worker_metadata:
 
 # Role-owned Taskcluster worker version (read by profiles::worker; takes
 # precedence over the legacy vault-sourced worker.taskcluster_version below).
-# Pinned to the current effective version -- this is a no-op control move.
-taskcluster_version: '116.0.0'
+taskcluster_version: '118.0.0'
 
 # Clear the task user's ~/Library/Application Support/Firefox before every task
 # (bug 2046807). Top-level, not under `worker:`, so vault's `worker:` hash cannot
@@ -66,7 +65,7 @@ packages_classes:
 
 # Package class parameters
 packages::git::version: 2.47.1
-packages::mercurial::version: 6.4.5
+packages::mercurial::version: 7.2.6
 packages::nodejs::version: 12.11.1
 packages::python3::version: 3.11.0
 packages::python3_zstandard::version: 0.22.0

@@ -27,6 +27,15 @@ class worker_runner (
     # assets, as installed-binary-name => expected sha256. Opt-in per role;
     # anything not listed keeps the normal ad-hoc GitHub release path.
     Hash[String, String] $signed_binaries                                  = {},
+    # GitHub repo whose releases the binaries come from, and a suffix appended
+    # to each asset name: '-catalina' selects the macOS 10.15 builds
+    # (<binary>-darwin-amd64-catalina). Staging can point the repo at
+    # taskcluster/staging-releases to test a staging release.
+    String $taskcluster_repo                                               = 'taskcluster/taskcluster',
+    String $taskcluster_asset_suffix                                       = '',
+    # Binaries to ad-hoc sign (in the download cache) so the cdhash-anchored TCC
+    # grants apply to them; Go signs only arm64 macOS binaries itself.
+    Array[String] $adhoc_sign_binaries                                     = [],
     # Free space on / in whole GB below which reclaim_worker_caches.sh purges the
     # Rosetta and CoreSymbolication caches between tasks. Must stay above
     # generic-worker's requiredDiskSpaceMegabytes (20480, i.e. 20 GiB) with room
@@ -187,6 +196,12 @@ class worker_runner (
             unless empty($unknown_signed) {
                 fail("[${module_name}] signed_binaries names no such taskcluster binary: ${unknown_signed.join(', ')}")
             }
+            # Likewise for ad-hoc signing: a typo would leave the binary without
+            # a cdhash, so its TCC grants would be silently skipped.
+            $unknown_adhoc = $adhoc_sign_binaries - $taskcluster_binaries.keys
+            unless empty($unknown_adhoc) {
+                fail("[${module_name}] adhoc_sign_binaries names no such taskcluster binary: ${unknown_adhoc.join(', ')}")
+            }
 
             # The purge targets one specific user's cache dir, so it only means
             # something where that user persists across tasks: the simple engine
@@ -213,6 +228,9 @@ class worker_runner (
                     arch             => $arch_name,
                     file_destination => "/usr/local/bin/${bin}",
                     asset_name       => $asset_name,
+                    repo             => $taskcluster_repo,
+                    asset_suffix     => $taskcluster_asset_suffix,
+                    adhoc_sign       => $bin in $adhoc_sign_binaries,
                     signed           => $bin in $signed_binaries,
                     # optionally add checksum lookups for the unsigned assets here:
                     # sha256 => lookup("taskcluster::sha256::${bin}-${arch_name}", undef, undef),
@@ -241,6 +259,34 @@ class worker_runner (
                     File['/usr/local/bin/generic-worker-simple'],
                     File[$launch_plist],
                 ],
+            }
+
+            # Plain multiuser (the builders) pins one task user for the host's life:
+            # with numberOfTasksToRun 1, generic-worker reuses next-task-user.json
+            # forever and never creates another user (bug 1952130). generic-worker
+            # >= ~101 runs tasks through a launch agent that it installs only when
+            # it creates a user, so a user made by an older version has none and
+            # the worker waits for it until it times out, every boot. Drop the
+            # pinned user when the binary changes: generic-worker then creates a
+            # new one with its launch agent, sets autologin and exits for the
+            # reboot, and its purge of old task users deletes the previous one.
+            # Not on multiuser-static, whose next-task-user.json is managed below.
+            if $generic_worker_engine == 'multiuser' {
+                exec { 'reset-pinned-task-user-on-version-change':
+                    command     => "/bin/rm -f ${data_dir}/next-task-user.json ${data_dir}/current-task-user.json",
+                    refreshonly => true,
+                    subscribe   => File['/usr/local/bin/generic-worker-multiuser'],
+                }
+
+                # generic-worker sets autologin for the pinned user but leaves
+                # autoLoginUserScreenLocked alone. At 1 macOS locks the screen right
+                # after the autologin and every task runs behind the lock screen
+                # (found on r8-202). multiuser-static gets the same 0 from
+                # macos_utils::autologin_user.
+                exec { 'multiuser-autologin-screen-unlocked':
+                    command => '/usr/bin/defaults write /Library/Preferences/com.apple.loginwindow autoLoginUserScreenLocked -int 0',
+                    unless  => '/bin/test "$(/usr/bin/defaults read /Library/Preferences/com.apple.loginwindow autoLoginUserScreenLocked 2>/dev/null)" = 0',
+                }
             }
 
             # Create worker data dir

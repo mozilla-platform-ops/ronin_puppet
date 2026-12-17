@@ -10,18 +10,11 @@ class win_packages::mercurial {
   $needed_hg_ver = lookup(['win-worker.variant.hg.version', 'windows.hg.version'])
   $srcloc = lookup('windows.ext_pkg_src')
 
-  case $needed_hg_ver {
-    '6.2.1': {
-      $install_opts = ['/quiet']
-    }
-    default: {
-      $install_opts = [
-        '/quiet',
-        { 'INSTALLDIR' => 'C:\\Program Files\\Mercurial' },
-        { 'ADDLOCAL' => 'MainProgram' },
-      ]
-    }
-  }
+  $install_opts = [
+    '/quiet',
+    { 'INSTALLDIR' => 'C:\\Program Files\\Mercurial' },
+    { 'ADDLOCAL' => 'MainProgram' },
+  ]
 
   win_packages::win_msi_pkg { "Mercurial ${needed_hg_ver}" :
     pkg             => "mercurial-${needed_hg_ver}-x64.msi",

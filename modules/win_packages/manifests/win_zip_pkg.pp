@@ -19,14 +19,10 @@ define win_packages::win_zip_pkg (
   $source      = "\"${pkgpath}\""
   $url         = "${srcloc}/${pkg}"
 
-  # Use https://github.com/voxpupuli/puppet-archive instead of built-in file resource type to download files
-  archive { $title:
-    ensure  => 'present',
+  file { $pkgpath:
+    ensure  => file,
     source  => $url,
-    path    => $pkgpath,
-    creates => $pkgpath,
-    cleanup => false,
-    extract => false,
+    replace => false,
     require => Class['win_packages::staging'],
   }
 
@@ -39,7 +35,7 @@ define win_packages::win_zip_pkg (
       { identity => 'S-1-5-32-544', rights => ['full'] },
       { identity => 'S-1-5-32-545', rights => ['read', 'execute'] },
     ],
-    require                    => Archive[$title],
+    require                    => File[$pkgpath],
   }
 
   file { $destination:

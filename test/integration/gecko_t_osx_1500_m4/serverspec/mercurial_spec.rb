@@ -13,5 +13,5 @@ end
 
 describe command('/Library/Frameworks/Python.framework/Versions/3.11/bin/hg --version') do
   its(:exit_status) { should eq 0 }
-  its(:stdout) { should match(/6\.4\.5/) }
+  its(:stdout) { should match(/7\.2\.6/) }
 end

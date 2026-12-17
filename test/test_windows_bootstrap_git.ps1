@@ -47,13 +47,51 @@ try {
 } finally { $env:PATH = $oldPath; $env:TEMP = $oldTemp }
 Write-Host 'Windows Kitchen Git bootstrap checks passed.'
 
-$factPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'modules/win_shared/facts.d/facts_win_other_apps.ps1'
-$fact = [scriptblock]::Create((Get-Content -LiteralPath $factPath -Raw))
+$factPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'modules/win_shared/facts.d/facts_win.ps1'
+$factAst = [System.Management.Automation.Language.Parser]::ParseFile($factPath, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw ($errors | Out-String) }
+$definition = $factAst.Find({ param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-GitVersion'
+}, $true)
+. ([scriptblock]::Create($definition.Extent.Text))
 function Get-Command { return [pscustomobject]@{ Version = [version]$script:gitVersion } }
 foreach ($version in @('2.49.0.0', '2.56.0.2', '0.0.0')) {
     $script:installed = $version -ne '0.0.0'
     $script:gitVersion = $version
-    $output = (& $fact 6>&1 | Out-String).Trim()
-    if ($output -ne "custom_win_git_version=$version") { throw "Git fact lost version detail: $output" }
+    $output = Get-GitVersion
+    if ($output -ne $version) { throw "Git fact lost version detail: $output" }
 }
 Write-Host 'Windows Git version fact checks passed.'
+
+$roleFacts = & {
+    function Get-ItemProperty {
+        param($Path, $ErrorAction)
+        switch -Wildcard ($Path) {
+            '*Mozilla*' { [pscustomobject]@{ role = 'win116424h2hwperfdebug'; workerType = 'wintest'; worker_pool_id = 'win11-64-24h2-hw-perf-debug'; bootstrap_stage = 'setup' } }
+            '*CurrentVersion' { [pscustomobject]@{ ReleaseId = '2009'; DisplayVersion = '24H2' } }
+            '*Tcpip*' { [pscustomobject]@{ DhcpDomain = 'wintest2.releng.mdc1.mozilla.com' } }
+        }
+    }
+    function Get-CimInstance {
+        param($ClassName, $Property, $Filter)
+        if ($ClassName -eq 'SoftwareLicensingProduct') {
+            if ($Filter -notmatch 'ApplicationID=.*PartialProductKey IS NOT NULL') { throw 'Licensing query must be filtered.' }
+            [pscustomobject]@{ LicenseStatus = 1 }
+        }
+        else {
+            [pscustomobject]@{ Caption = 'Microsoft Windows 11 Enterprise'; OSArchitecture = '64-bit' }
+        }
+    }
+    function Test-Path { param($Path) return $Path -eq 'D:\' }
+    function Get-NetConnectionProfile { [pscustomobject]@{ NetworkCategory = 'Private' } }
+    function Get-Service { param($Name, $ErrorAction) if ($Name -eq 'worker-runner') { [pscustomobject]@{ Name = $Name } } }
+    function netsh { 'ON' }
+    & $factPath
+}
+foreach ($expected in @('custom_win_role=win116424h2hwperfdebug', 'custom_win_gw_workertype=wintest',
+    'custom_win_worker_pool_id=win11-64-24h2-hw-perf-debug', 'custom_win_bootstrap_stage=setup',
+    'custom_win_location=datacenter', 'custom_win_mozspace=mdc1', 'custom_win_kms_activated=activated',
+    'custom_win_runner_service=present')) {
+    if ($roleFacts -notcontains $expected) { throw "Consolidated Windows facts lost $expected" }
+}
+Write-Host 'Windows role and worker-type fact checks passed.'

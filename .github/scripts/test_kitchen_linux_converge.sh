@@ -21,12 +21,30 @@ fi
 attempt=$(($(< "$FAKE_ATTEMPT_FILE") + 1))
 printf '%s\n' "$attempt" > "$FAKE_ATTEMPT_FILE"
 
+[[ $KITCHEN_LINUX_ATTEMPT == "$attempt" ]] || exit 66
+
 case "$FAKE_SCENARIO" in
   temporary_then_success)
     if ((attempt == 1)); then
       echo "E: Failed to fetch Packages.gz  Hash Sum mismatch"
       exit 20
     fi
+    ;;
+  apt_404_then_success)
+    if ((attempt == 1)); then
+      echo "E: Failed to fetch http://security.ubuntu.com/ubuntu/pool/main/c/cups/cups-bsd_2.4.7-1.2ubuntu7.16_amd64.deb 404  Not Found [IP: 91.189.92.23 80]"
+      exit 20
+    fi
+    ;;
+  mirror_sync_then_success)
+    if ((attempt == 1)); then
+      echo "#7 37.60 E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble-updates/main/binary-amd64/Packages.gz  File has unexpected size (1915025 != 1915045). Mirror sync in progress?"
+      exit 20
+    fi
+    ;;
+  missing_repository)
+    echo "E: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/invalid/Release  404  Not Found"
+    exit 100
     ;;
   permanent)
     echo "Error: Puppet could not compile the catalog."
@@ -75,6 +93,9 @@ run_case() {
 }
 
 run_case temporary_then_success 0 2
+run_case apt_404_then_success 0 2
+run_case mirror_sync_then_success 0 2
+run_case missing_repository 100 1
 run_case permanent 42 1
 run_case temporary 20 3
 

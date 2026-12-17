@@ -21,6 +21,7 @@ class win_scheduled_tasks::at_task_user_logon {
           'minutes_duration' => '0'
       }],
       user      => 'system',
+      require   => File[$at_task_user_logon_ps],
     }
   } else {
     fail("${module_name} does not support ${$facts['os']['name']}")

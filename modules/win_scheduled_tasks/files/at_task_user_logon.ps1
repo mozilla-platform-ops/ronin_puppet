@@ -565,7 +565,8 @@ else {
 
 $worker_location = $null
 try {
-    $image_provisioner = Get-ItemPropertyValue -Path 'HKLM:\SOFTWARE\Mozilla\ronin_puppet' -Name 'image_provisioner' -ErrorAction Stop
+    $ronin = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Mozilla\ronin_puppet' -ErrorAction Stop
+    $image_provisioner = $ronin.image_provisioner
 } catch {
     Write-Log -message ("Unable to read HKLM:\SOFTWARE\Mozilla\ronin_puppet\image_provisioner: {0}" -f $_.Exception.Message) -severity 'ERROR'
     exit 1
@@ -634,10 +635,15 @@ switch ($os_version) {
 
         # Signal complete
         try {
-            [Environment]::SetEnvironmentVariable('MOZ_GW_UI_READY', '1', 'Machine')
-            Write-Log -message "MOZ_GW_UI_READY :: set to 1 (user-init complete)" -severity 'INFO'
+            $readyValue = '1'
+            if ($ronin.worker_pool_id -match '^win[0-9]+-.*-hw(?:-|$)') {
+                $bootTime = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+                $readyValue = "$($bootTime.ToFileTimeUtc())"
+            }
+            [Environment]::SetEnvironmentVariable('MOZ_GW_UI_READY', $readyValue, 'Machine')
+            Write-Log -message "MOZ_GW_UI_READY :: set to $readyValue (user-init complete)" -severity 'INFO'
         } catch {
-            Write-Log -message ("MOZ_GW_UI_READY :: failed to set 1: {0}" -f $_.Exception.Message) -severity 'WARN'
+            Write-Log -message ("MOZ_GW_UI_READY :: failed to signal completion: {0}" -f $_.Exception.Message) -severity 'WARN'
         }
     }
     "win_server" {

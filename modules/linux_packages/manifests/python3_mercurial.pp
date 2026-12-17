@@ -5,21 +5,23 @@
 class linux_packages::python3_mercurial {
   require linux_packages::py3
 
-  # block for ubuntu and then selecting between 24.04 and 18.04,22.04
   case $facts['os']['name'] {
     'Ubuntu': {
-      # 24 install via apt, 18 and 22 install via pip3
       if $facts['os']['release']['full'] == '24.04' {
-        # latest is 6.7.2 as of 07182025
-        # package { 'mercurial':
-        #   ensure   => latest,
-        #   provider => apt,
-        #   require  => Class['linux_packages::py3'],
-        # }
-        # install via linux_packages/manifests/mercurial.pp
+        package { 'pipx':
+          ensure => present,
+        }
+
+        exec { 'install-mercurial-pipx':
+          command     => '/usr/bin/pipx install --force mercurial==7.2.6',
+          environment => ['PIPX_HOME=/opt/ronin-pipx', 'PIPX_BIN_DIR=/usr/local/bin'],
+          unless      => '/bin/sh -c \'test -x /opt/ronin-pipx/venvs/mercurial/bin/python && /opt/ronin-pipx/venvs/mercurial/bin/python -c "import importlib.metadata; assert importlib.metadata.version(\"mercurial\") == \"7.2.6\"" && test "$(readlink -f /usr/local/bin/hg)" = /opt/ronin-pipx/venvs/mercurial/bin/hg\'',
+          require     => [Package['pipx'], Class['linux_packages::py3']],
+          before      => Package['mercurial'],
+        }
       } elsif $facts['os']['release']['full'] in ['18.04', '20.04', '22.04'] {
         package { 'python3-mercurial':
-          ensure   => '6.4.5',
+          ensure   => '7.2.6',
           name     => 'mercurial',
           provider => pip3,
           require  => Class['linux_packages::py3'],

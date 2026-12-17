@@ -153,6 +153,10 @@ scriptworker_users:
       widevine_filename: "widevine_prod.crt"
       keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
+      provision_profiles:
+        - orgmozillafirefox.provisionprofile
+        - orgmozillafirefoxdeveloperedition.provisionprofile
+        - orgmozillanightly.provisionprofile
   vpn-prod:
     cltbld:
       home: /builds/scriptworker
@@ -165,6 +169,10 @@ scriptworker_users:
       cot_product: "mozillavpn"
       keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
+      provision_profiles:
+        - orgmozillamacosFirefoxVPN.provisionprofile
+        - orgmozillamacosFirefoxVPNloginitem.provisionprofile
+        - orgmozillamacosFirefoxVPNnetworkextension.provisionprofile
   adhoc-prod:
     cltbld:
       home: /builds/scriptworker
@@ -199,6 +207,8 @@ scriptworker_users:
       widevine_filename: "widevine_prod.crt"
       keychain_filename: "mozilla.20261202.keychain"
       ed_key_filename: "ed25519_privkey"
+      provision_profiles:
+        - orgmozillafirefoxenterprise.provisionprofile
   # Taskcluster worker binaries (start-worker, generic-worker-multiuser) only
   tc-prod:
     cltbld:
@@ -215,7 +225,7 @@ scriptworker_config:
         sign_chain_of_trust: true
         verify_chain_of_trust: true
         verify_cot_signature: true
-        scriptworker_scripts_revision: "28dd210295bb20e31f5779a3ae4d520e1014c35f"
+        scriptworker_scripts_revision: "69a853aa83ea5124e6b6674b9d56fcb478a02b9b"
         # Pins both the uv-managed interpreter and the venvs built from it. A bump
         # here rebuilds every scriptworker venv on the next puppet run.
         python_version: "3.14.6"

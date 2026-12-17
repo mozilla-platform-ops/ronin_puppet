@@ -29,6 +29,7 @@ class win_scheduled_tasks::maintain_system (
                 'minutes_duration' => '0'
             }],
             user      => 'system',
+            require   => File[$maintainsystem_ps1],
         }
     } else {
         fail("${module_name} does not support ${$facts['os']['name']}")
