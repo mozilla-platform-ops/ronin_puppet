@@ -161,12 +161,12 @@ class WorkerProcessTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def worker(self, pid=1234, state="S", comm="generic-worker", argv=b"", ppid=999):
+    def worker(self, pid=1234, state="S", comm="generic-worker", argv=b"", ppid=999, uid=0):
         directory = self.proc / str(pid)
         directory.mkdir()
         (directory / "comm").write_text(comm + "\n")
         (directory / "cmdline").write_bytes(argv)
-        (directory / "status").write_text(f"Name:\t{comm}\nState:\t{state} (description)\nPPid:\t{ppid}\n")
+        (directory / "status").write_text(f"Name:\t{comm}\nState:\t{state} (description)\nPPid:\t{ppid}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")
         return directory
 
     def test_zombie_with_empty_cmdline_fails_before_task_status_or_puppet_gate(self):
@@ -198,6 +198,37 @@ class WorkerProcessTests(unittest.TestCase):
     def test_argv_basename_matching(self):
         self.worker(comm="other", argv=b"/usr/local/bin/generic-worker\0run\0")
         self.assertEqual(health.check_generic_worker_process()[0], health.PASS)
+
+    def test_session_agent_and_unprivileged_impostor_are_not_controllers(self):
+        binary = b"/usr/local/bin/generic-worker-session-test\0"
+        self.worker(pid=1234, comm="generic-worker-", argv=binary + b"launch-agent\0", uid=1005)
+        self.worker(pid=1235, comm="generic-worker-", argv=binary + b"run\0", uid=1005)
+        self.worker(pid=1237, comm="generic-worker-", argv=binary + b"launch-agent\0", uid=1006)
+        self.assertEqual(health.check_generic_worker_process()[0], health.FAIL)
+        self.worker(pid=1236, comm="generic-worker-", argv=binary + b"run\0--config\0x\0")
+        (self.proc / "next-task-user.json").write_text('{"name":"cltbld"}')
+        with mock.patch.object(health, "STATIC_WORKER_STATE", str(self.proc)), \
+             mock.patch.object(health.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=1005)):
+            for task in ("idle", "task running"):
+                health._gw_task_state.return_value = (task, "journalctl")
+                status, _, data = health.check_generic_worker_process()
+                self.assertEqual(status, health.PASS)
+                self.assertEqual(data["generic_worker_pids"], [1236])
+                self.assertEqual(data["session_agent_pids"], [1234])
+                self.assertEqual(data["task_state"], task)
+            (self.proc / "1234" / "cmdline").write_bytes(binary + b"run\0")
+            status, detail, data = health.check_generic_worker_process()
+            self.assertEqual(status, health.FAIL)
+            self.assertIn("session agent for cltbld not running", detail)
+            self.assertNotIn("task_state", data)
+
+    def test_session_agent_user_unknown_does_not_report_idle(self):
+        self.worker(comm="generic-worker-", argv=b"/usr/local/bin/generic-worker-session-test\0run\0")
+        with mock.patch.object(health, "STATIC_WORKER_STATE", str(self.proc)):
+            status, detail, data = health.check_generic_worker_process()
+        self.assertEqual(status, health.WARN)
+        self.assertIn("could not be determined", detail)
+        self.assertNotIn("task_state", data)
 
     def test_extra_processes_fail_including_live_and_zombie(self):
         self.worker()
@@ -532,6 +563,8 @@ class DisplayTests(unittest.TestCase):
     def test_launch_mode_comes_from_configured_wrapper(self):
         for command, expected in (("/usr/local/bin/start-worker \"$@\"", "runner"),
                                   ("/usr/local/bin/generic-worker run --config x", "direct"),
+                                  ("'/usr/local/bin/generic-worker-session-test' run --config x", "direct"),
+                                  ("'/usr/local/bin/generic-worker' run --config x", "direct"),
                                   ("# start-worker is not invoked", "unknown")):
             with self.subTest(command=command), mock.patch("builtins.open", mock.mock_open(read_data=command)):
                 self.assertEqual(health._worker_launch_mode(), expected)
