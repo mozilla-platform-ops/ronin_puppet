@@ -33,6 +33,19 @@ class win_taskcluster::generic_worker (
     creates => $ed25519private,
     require => File[$gw_exe_path],
   }
+  # Otherwise the key inherits BUILTIN\Users read access from the directory.
+  # generic-worker refuses to start if anyone other than SYSTEM and
+  # Administrators can access its Chain of Trust signing key.
+  acl { $ed25519private:
+    owner                      => 'S-1-5-18',
+    inherit_parent_permissions => false,
+    purge                      => true,
+    permissions                => [
+      { identity => 'S-1-5-18', rights => ['full'] },
+      { identity => 'S-1-5-32-544', rights => ['full'] },
+    ],
+    require                    => Exec['generate_ed25519_keypair'],
+  }
   file { "${generic_worker_dir}\\task-user-init.cmd":
     content => file("win_taskcluster/${init_file}"),
     require => Acl[$generic_worker_dir],

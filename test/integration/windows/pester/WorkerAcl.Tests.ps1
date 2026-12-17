@@ -10,13 +10,14 @@ Describe 'Worker ACLs' -Tag IntegrationTests {
             'C:\generic-worker\generic-worker.exe'    = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545')
             'C:\generic-worker\taskcluster-proxy.exe' = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545')
             'C:\generic-worker\task-user-init.ps1'    = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545')
+            'C:\generic-worker\ed25519-private.key'   = @('S-1-5-18', 'S-1-5-32-544')
             'C:\worker-runner'                        = @('S-1-5-18', 'S-1-5-32-544')
             'C:\worker-runner\start-worker.exe'       = @('S-1-5-18', 'S-1-5-32-544')
         }
         foreach ($path in $paths.Keys) {
             $acl = Get-Acl -LiteralPath $path -ErrorAction Stop
-            if ($path -in @('C:\generic-worker', 'C:\worker-runner') -and !$acl.AreAccessRulesProtected) {
-                throw "Inherited directory ACL: $path"
+            if ($path -in @('C:\generic-worker', 'C:\worker-runner', 'C:\generic-worker\ed25519-private.key') -and !$acl.AreAccessRulesProtected) {
+                throw "Inherited ACL: $path"
             }
             $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
             if ($rules.Count -ne $paths[$path].Count) { throw "Unexpected ACL: $path" }
