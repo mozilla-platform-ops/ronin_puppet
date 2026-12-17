@@ -75,7 +75,9 @@ generic_worker_secrets:
     taskcluster_access_token: "%{lookup('vault_secrets::generic_worker.data.taskcluster_access_token')}"
 
 # Evict checkout caches before a large build needs the space (worker_runner).
-required_disk_space_mb: 61440
+# 120 GiB: CaR symbol builds peak ~92.5 GiB (bug 2050872). Needs gw >= 103.0.1,
+# which evicts directory caches; 118 is live here.
+required_disk_space_mb: 122880
 
 # Prebuilt Duo pkg: nothing is compiled or installed into /usr/local
 duo_install_method: pkg
