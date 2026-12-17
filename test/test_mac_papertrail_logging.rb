@@ -28,7 +28,6 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
   {
     'r8' => { 'papertrail' => { 'host' => 'r8.papertrail.test', 'port' => 12345 } },
     'm4' => { 'papertrail' => { 'host' => 'm4.papertrail.test', 'port' => '23456' } },
-    'vm' => { 'papertrail' => { 'host' => 'vm.papertrail.test', 'port' => 34567 } },
     'missing' => { 'papertrail' => { 'host' => 'incomplete.papertrail.test' } }
   }.each do |name, data|
     File.write(File.join(data_dir, "#{name}.yaml"), YAML.dump(data))
@@ -40,13 +39,22 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
   ])
   manifest = File.join(tmp, 'site.pp')
   File.write(manifest, <<~'PUPPET')
-    class { 'roles_profiles::profiles::logging':
-      worker_type   => $facts['puppet_role'],
-      mac_mini_only => $facts['test_case'] != 'signing',
+    if $facts['test_case'] == 'signing' {
+      class { 'roles_profiles::profiles::logging':
+        worker_type             => 'mac-v3-signing',
+        syslog_host             => 'syslog1.private.mdc1.mozilla.com',
+        syslog_port             => 514,
+        limit_papertrail_buffer => false,
+      }
+    } else {
+      include roles_profiles::profiles::logging
+      if $facts['test_case'] == 'm4' {
+        include packages::rosetta_2
+      }
     }
   PUPPET
 
-  compile = lambda do |test_case, model_name, model_identifier, architecture|
+  compile = lambda do |test_case, architecture|
     environment = Puppet::Node::Environment.create(
       :production, [File.join(repo_root, 'modules'), File.join(repo_root, 'r10k_modules')], manifest
     )
@@ -57,7 +65,6 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
         'macosx' => { 'version' => { 'major' => '15.0' } }
       },
       'puppet_role' => 'test-mac-mini',
-      'system_profiler' => { 'model_name' => model_name, 'model_identifier' => model_identifier },
       'test_case' => test_case
     })
     Puppet::Parser::Compiler.compile(
@@ -65,10 +72,9 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
     )
   end
 
-  { 'r8' => ['Mac mini', 'Macmini8,1', 'x86_64', 'r8.papertrail.test', 12345],
-    'm4' => ['Mac mini', 'Mac16,10', 'arm64', 'm4.papertrail.test', 23456] }.each do |test_case, values|
-    model_name, model_identifier, architecture, host, port = values
-    catalog = compile.call(test_case, model_name, model_identifier, architecture)
+  { 'r8' => ['x86_64', 'r8.papertrail.test', 12345],
+    'm4' => ['arm64', 'm4.papertrail.test', 23456] }.each do |test_case, (architecture, host, port)|
+    catalog = compile.call(test_case, architecture)
     config = catalog.resource('File', '/etc/td-agent/td-agent.conf')
     raise "#{test_case}: Papertrail config is missing" unless config
     rendered = config[:content]
@@ -85,17 +91,12 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
     puts "Passed: #{test_case.upcase} Mac mini Papertrail catalog"
   end
 
-  vm_catalog = compile.call('vm', 'VirtualMac', 'VirtualMac2,1', 'arm64')
-  raise 'VirtualMac must not configure Papertrail' if vm_catalog.resource('File', '/etc/td-agent/td-agent.conf')
-  raise 'VirtualMac must not include fluentd' if vm_catalog.resource('Class', 'fluentd')
-  puts 'Passed: VirtualMac excluded'
-
-  missing_catalog = compile.call('missing', 'Mac mini', 'Macmini8,1', 'x86_64')
+  missing_catalog = compile.call('missing', 'x86_64')
   raise 'incomplete Papertrail secrets must not configure fluentd' if missing_catalog.resource('Class', 'fluentd')
   raise 'incomplete Papertrail secrets must not render a config' if missing_catalog.resource('File', '/etc/td-agent/td-agent.conf')
   puts 'Passed: incomplete Papertrail secrets skipped'
 
-  signing = compile.call('signing', 'Mac mini', 'Mac16,10', 'arm64')
+  signing = compile.call('signing', 'arm64')
   fluentd = signing.resource('Class', 'fluentd')
   raise 'signing lost its syslog fallback' unless fluentd[:syslog_host] == 'syslog1.private.mdc1.mozilla.com' && fluentd[:syslog_port] == 514
   raise 'signing inherited staging settings' if fluentd[:limit_papertrail_buffer] || signing.resource('Exec', 'install_rosetta_2')

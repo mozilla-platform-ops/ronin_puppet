@@ -9,7 +9,10 @@ class roles_profiles::profiles::mac_signing {
       $worker_group = regsubst($facts['networking']['fqdn'], '.*\.releng\.(.+)\.mozilla\..*', '\1')
 
       class { 'roles_profiles::profiles::logging':
-        worker_type => $worker_type,
+        worker_type             => $worker_type,
+        syslog_host             => 'syslog1.private.mdc1.mozilla.com',
+        syslog_port             => 514,
+        limit_papertrail_buffer => false,
       }
 
       include dirs::tools

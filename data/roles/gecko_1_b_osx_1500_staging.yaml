@@ -24,6 +24,7 @@ packages_classes:
   - openssl_legacy_cellar
   - python3
   - python3_zstandard
+  - rosetta_2
   - zstandard
 
 # Package class parameters

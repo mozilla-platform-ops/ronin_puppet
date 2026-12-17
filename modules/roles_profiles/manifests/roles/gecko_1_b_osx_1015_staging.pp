@@ -3,10 +3,7 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 class roles_profiles::roles::gecko_1_b_osx_1015_staging {
-  class { 'roles_profiles::profiles::logging':
-    worker_type   => $facts['puppet_role'],
-    mac_mini_only => true,
-  }
+  include roles_profiles::profiles::logging
   include macos_utils::disable_bluetooth_setup
   include macos_utils::fseventsd_no_log
   include roles_profiles::profiles::macos_disable_firewall
