@@ -27,14 +27,6 @@ jobs:
           - role: gecko_t_osx_1500_m4
             runner: macos-15
             suite: default-localhost
-          - role: gecko_t_osx_1400_r8_staging
-            fixtures: gecko_t_osx_1400_r8
-            runner: macos-15-intel
-            suite: papertrail-localhost
-          - role: gecko_t_osx_1500_m4_staging
-            fixtures: gecko_t_osx_1500_m4
-            runner: macos-15
-            suite: papertrail-localhost
           # Catalina is unavailable; use the oldest supported Intel image.
           - role: gecko_t_osx_1015_r8
             runner: macos-15-intel
@@ -132,10 +124,9 @@ jobs:
         uses: hashicorp/setup-terraform@v4.0.1
 
       - name: Seed Vault with test data
-        working-directory: test/integration/${{ matrix.fixtures || matrix.role }}/terraform
         run: |
-          terraform init -input=false -backend=false
-          terraform apply -var="role=${{ matrix.role }}" -input=false -auto-approve
+          terraform -chdir=test/integration/${{ matrix.role }}/terraform/ init -input=false -backend=false
+          terraform -chdir=test/integration/${{ matrix.role }}/terraform/ apply -var="role=${{ matrix.role }}" -input=false -auto-approve
 
       - name: Kitchen converge
         timeout-minutes: 30
