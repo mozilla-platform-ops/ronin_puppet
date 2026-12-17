@@ -55,21 +55,106 @@ end
 
 # config
 
+worker_engine = file('/etc/taskcluster-worker-engine').content.strip
+
+describe file('/etc/taskcluster-worker-engine') do
+  it { should exist }
+  it { should be_owned_by 'root' }
+  it { should be_grouped_into 'root' }
+  its('mode') { should cmp '0644' }
+  its('content') { should match /\A(simple|multiuser-static)\n\z/ }
+end
+
+static_worker = worker_engine == 'multiuser-static'
+worker_state_dir = static_worker ? '/var/lib/generic-worker' : '/home/cltbld'
+worker_owner = static_worker ? 'root' : 'cltbld'
+worker_launcher = static_worker ? '/usr/local/bin/run-generic-worker-root.sh' : '/usr/local/bin/run-start-worker.sh'
+worker_config = "#{worker_state_dir}/generic-worker.config"
+
+if static_worker
+  describe file('/etc/systemd/system/generic-worker.service') do
+    it { should exist }
+    it { should be_owned_by 'root' }
+    it { should be_grouped_into 'root' }
+    its('mode') { should cmp '0644' }
+    its('content') { should match %r{WorkingDirectory=/var/lib/generic-worker} }
+    its('content') { should match %r{ExecStart=/usr/local/bin/run-generic-worker-root\.sh$} }
+  end
+
+  describe service('generic-worker.service') do
+    it { should be_enabled }
+  end
+
+  describe file('/usr/local/bin/run-generic-worker-root.sh') do
+    it { should exist }
+    it { should be_owned_by 'root' }
+    it { should be_grouped_into 'root' }
+    its('mode') { should cmp '0700' }
+  end
+
+  describe file('/var/lib/generic-worker') do
+    it { should be_directory }
+    it { should be_owned_by 'root' }
+    it { should be_grouped_into 'root' }
+    its('mode') { should cmp '0700' }
+  end
+
+  describe file('/var/lib/generic-worker/next-task-user.json') do
+    it { should exist }
+    it { should be_owned_by 'root' }
+    it { should be_grouped_into 'root' }
+    its('mode') { should cmp '0600' }
+    its('content') { should match /"name": "cltbld"/ }
+  end
+
+  describe file('/home/cltbld/.config/autostart/gnome-terminal.desktop') do
+    it { should_not exist }
+  end
+
+  describe file('/home/cltbld/generic-worker.config') do
+    it { should_not exist }
+  end
+
+  describe file('/var/lib/generic-worker/generic-worker.ed25519.signing.key') do
+    it { should exist }
+    its('owner') { should eq 'root' }
+    its('group') { should eq 'root' }
+    its('mode') { should cmp '0600' }
+  end
+else
+  describe file('/etc/systemd/system/generic-worker.service') do
+    it { should_not exist }
+  end
+
+  describe file('/usr/local/bin/run-generic-worker-root.sh') do
+    it { should_not exist }
+  end
+
+  describe file('/home/cltbld/.config/autostart/gnome-terminal.desktop') do
+    it { should exist }
+  end
+end
+
 if direct_worker
   describe file('/etc/start-worker.yml') do
     it { should_not exist }
   end
 
-  describe file('/home/cltbld/generic-worker.config') do
+  describe file(worker_config) do
     it { should exist }
-    its('owner') { should eq 'cltbld' }
-    its('group') { should eq 'cltbld' }
+    its('owner') { should eq worker_owner }
+    its('group') { should eq worker_owner }
     its('mode') { should cmp '0600' }
-    it { should be_readable.by_user('cltbld') }
+    if static_worker
+      it { should_not be_readable.by_user('cltbld') }
+    else
+      it { should be_readable.by_user('cltbld') }
+    end
     its('content') { should_not match /"checkForNewDeploymentEverySecs"\s*:/ }
   end
 
-  describe json('/home/cltbld/generic-worker.config') do
+  describe json(worker_config) do
+    its(['ed25519SigningKeyLocation']) { should eq "#{worker_state_dir}/generic-worker.ed25519.signing.key" }
     its(['numberOfTasksToRun']) { should eq 1 }
     its(['disableReboots']) { should eq true }
     its(['shutdownMachineOnInternalError']) { should eq false }
@@ -77,7 +162,7 @@ if direct_worker
     its(['workerId']) { should_not be_empty }
   end
 
-  describe file('/usr/local/bin/run-start-worker.sh') do
+  describe file(worker_launcher) do
     its('content') { should include '/usr/local/bin/generic-worker run --config' }
     its('content') { should_not include '/usr/local/bin/start-worker' }
   end
@@ -86,7 +171,11 @@ else
 
   describe file('/etc/start-worker.yml') do
     it { should exist }
-    if Gem::Version.new(start_worker_version) >= Gem::Version.new('115.0.1')
+    if static_worker
+      its('owner') { should eq 'root' }
+      its('group') { should eq 'root' }
+      its('mode') { should cmp '0600' }
+    elsif Gem::Version.new(start_worker_version) >= Gem::Version.new('115.0.1')
       its('owner') { should eq 'cltbld' }
       its('group') { should eq 'cltbld' }
       its('mode') { should cmp '0600' }
@@ -103,10 +192,11 @@ else
     else
       its(['cacheOverRestarts']) { should eq true }
     end
+    its(['worker', 'configPath']) { should eq worker_config }
     its(['workerConfig', 'checkForNewDeploymentEverySecs']) { should eq 0 }
   end
 
-  describe file('/usr/local/bin/run-start-worker.sh') do
+  describe file(worker_launcher) do
     its('content') { should include '/usr/local/bin/start-worker' }
   end
 end

@@ -83,6 +83,19 @@ class OperatorHoldTests(unittest.TestCase):
         self.hold.unlink()
         self.assertFalse(health.check_operator_hold()[2]["active"])
 
+    def test_static_worker_reports_the_hold_in_root_owned_state(self):
+        marker = self.hold.parent / "engine"
+        marker.write_text("multiuser-static\n")
+        state = self.hold.parent / "worker-state"
+        state.mkdir()
+        static_hold = state / "operator_hold"
+        self.hold.touch()
+        with mock.patch.object(health, "WORKER_ENGINE", str(marker)), \
+             mock.patch.object(health, "STATIC_WORKER_STATE", str(state)):
+            self.assertEqual(health.check_operator_hold()[2], {"active": False, "path": str(static_hold)})
+            static_hold.touch()
+            self.assertEqual(health.check_operator_hold()[2], {"active": True, "path": str(static_hold)})
+
     def test_held_reports_preserve_health_failures_and_exit_codes(self):
         self.hold.touch()
         fixtures = SCRIPT.parent.parent / "tests/gwhc/fixtures"

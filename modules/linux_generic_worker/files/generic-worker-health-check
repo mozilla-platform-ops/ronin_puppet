@@ -24,6 +24,8 @@ JSON_SCHEMA_VERSION = 1
 _UNVERSIONED = object()
 PUPPET_DONE_SENTINEL = "/run/puppet/run_done"
 PUPPET_ROLE = "/etc/puppet_role"
+WORKER_ENGINE = "/etc/taskcluster-worker-engine"
+STATIC_WORKER_STATE = "/var/lib/generic-worker"
 WORKER_CONFIG = "/home/cltbld/generic-worker.config"
 OPERATOR_HOLD = "/home/cltbld/operator_hold"
 
@@ -219,13 +221,24 @@ def puppet_done():
         return False
 
 
+def _static_worker():
+    try:
+        with open(WORKER_ENGINE) as marker:
+            return marker.read().strip() == "multiuser-static"
+    except OSError:
+        return False
+
+
 def check_operator_hold():
     """Match the startup wrapper's -f test without changing the hold file."""
+    hold_path = os.path.join(STATIC_WORKER_STATE, "operator_hold") if _static_worker() else OPERATOR_HOLD
     try:
-        active = stat.S_ISREG(os.stat(OPERATOR_HOLD).st_mode)
+        active = stat.S_ISREG(os.stat(hold_path).st_mode)
     except FileNotFoundError:
         active = False
-    data = {"active": active, "path": OPERATOR_HOLD}
+    except OSError:
+        return WARN, "operator hold state unavailable", {"path": hold_path}
+    data = {"active": active, "path": hold_path}
     if active:
         return WARN, "operator hold active — skip automated recovery", data
     return PASS, "operator hold inactive", data
@@ -403,8 +416,9 @@ def _gw_task_state(pid):
 
 
 def _worker_launch_mode():
+    launcher = "/usr/local/bin/run-generic-worker-root.sh" if _static_worker() else "/usr/local/bin/run-start-worker.sh"
     try:
-        with open('/usr/local/bin/run-start-worker.sh') as source:
+        with open(launcher) as source:
             lines = source.read().splitlines()
     except OSError:
         return 'unknown'
@@ -548,8 +562,9 @@ def check_puppet():
             data["configured_role"] = f.read().strip()
     except OSError:
         pass
+    worker_config = os.path.join(STATIC_WORKER_STATE, "generic-worker.config") if _static_worker() else WORKER_CONFIG
     try:
-        with open(WORKER_CONFIG) as f:
+        with open(worker_config) as f:
             # Read only the worker type; the configuration also contains secrets.
             worker_type = json.load(f).get("workerType")
             if isinstance(worker_type, str) and worker_type:
@@ -668,7 +683,6 @@ CHECKS = [
 
 # Read-only commands for investigating the host, shown even for passing checks.
 TROUBLESHOOTING_COMMANDS = {
-    "operator_hold": [("Hold file", f"ls -l {OPERATOR_HOLD}")],
     "clock_skew": [("Reference time", f"curl -sI {CLOCK_REFERENCE_URL} | grep -i date")],
     "disk_free": [("Disk usage", "df -h / /var /home")],
     "task_dir_size": [("Task directory usage", f"sudo du -sh {TASK_DIR}")],
@@ -955,6 +969,9 @@ def print_human(results, warnings, verbose=False, debug=False):
                 for line in hint.splitlines():
                     print(f"{indent}{yellow('→')} {line}")
         if verbose or debug:
+            hold_path = (r.get("data") or {}).get("path") if r["name"] == "operator_hold" else None
+            if hold_path:
+                print(dim(f"{indent}Hold file: ls -l {hold_path}"))
             for label, cmd in TROUBLESHOOTING_COMMANDS.get(r["name"], []):
                 print(dim(f"{indent}{label}: {cmd}"))
         if debug:
