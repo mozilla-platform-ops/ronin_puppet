@@ -24,10 +24,26 @@ when the task user logs in, so applying the catalog to an already logged-in
 session does not itself start the agent; plan a reboot or new login. The root
 worker waits for the agent and must not claim work before it is ready.
 
+On the Ubuntu 24.04 X11 canary, a Raptor task acquired a performance-profile
+hold with the experimental power-profile polkit rule removed. Its processes
+were in the GNOME user-manager cgroup, but logind did not identify the agent
+PID as belonging directly to a session. Polkit 124 can fall back from a
+process to its systemd user-manager owner and that user's graphical session.
+The active desktop and this fallback appear to explain authorization; the
+check does not prove how other actions or workloads will be authorized.
+
+This behavior depends on the OS, polkit, and session configuration. Future
+versions could change or remove the fallback, and an inactive or unavailable
+graphical session could deny authorization. Validate the actual task behavior
+on each supported image and after relevant OS or polkit updates; do not assume
+that a running agent alone establishes authorization.
+
 Check that the session agent starts as `cltbld`, the controller runs as root,
 and their versions and Puppet revision match the intended test before running
-a task. Compare the task's logind session and `powerprofilesctl` behavior with
-the existing GNOME-started worker. Verify the task result and post-task reboot
-and worker recovery. Agent death, resource accounting, and a real graphical
-workload remain unvalidated. Do not count a task as revision-specific evidence
-unless the applied revision and component versions match at task start.
+a task. Verify the task result and post-task reboot and worker recovery. A
+session-agent SIGKILL test produced a failed task and automatic reboot recovery
+on a worker configured for one task per boot; surviving task processes before
+reboot and recovery without that reboot remain unverified. Resource accounting
+also remains unvalidated. Do not count a task as
+revision-specific evidence unless the applied revision and component versions
+match at task start.
