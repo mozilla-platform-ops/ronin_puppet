@@ -39,7 +39,12 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
     '--hiera_config', File.join(tmp, 'hiera.yaml')
   ])
   manifest = File.join(tmp, 'site.pp')
-  File.write(manifest, 'include roles_profiles::profiles::mac_mini_papertrail')
+  File.write(manifest, <<~'PUPPET')
+    class { 'roles_profiles::profiles::logging':
+      worker_type   => $facts['puppet_role'],
+      mac_mini_only => $facts['test_case'] != 'signing',
+    }
+  PUPPET
 
   compile = lambda do |test_case, model_name, model_identifier, architecture|
     environment = Puppet::Node::Environment.create(
@@ -89,4 +94,10 @@ Dir.mktmpdir('mac-papertrail-test-') do |tmp|
   raise 'incomplete Papertrail secrets must not configure fluentd' if missing_catalog.resource('Class', 'fluentd')
   raise 'incomplete Papertrail secrets must not render a config' if missing_catalog.resource('File', '/etc/td-agent/td-agent.conf')
   puts 'Passed: incomplete Papertrail secrets skipped'
+
+  signing = compile.call('signing', 'Mac mini', 'Mac16,10', 'arm64')
+  fluentd = signing.resource('Class', 'fluentd')
+  raise 'signing lost its syslog fallback' unless fluentd[:syslog_host] == 'syslog1.private.mdc1.mozilla.com' && fluentd[:syslog_port] == 514
+  raise 'signing inherited staging settings' if fluentd[:limit_papertrail_buffer] || signing.resource('Exec', 'install_rosetta_2')
+  puts 'Passed: signing defaults preserved'
 end

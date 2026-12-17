@@ -11,6 +11,7 @@ class roles_profiles::profiles::logging (
   Boolean $tail_worker_logs   = false,
   Optional[String] $worker_stdout = undef,
   Optional[String] $worker_stderr = undef,
+  Boolean $mac_mini_only = false,
 ) {
   # use a single write-only service account for each project
   $stackdriver_keyid    = lookup("stackdriver.${stackdriver_project}.keyid", { 'default_value' => '' })
@@ -45,18 +46,33 @@ class roles_profiles::profiles::logging (
       # https://bugzilla.mozilla.org/show_bug.cgi?id=1520947
     }
     'Darwin': {
-      class { 'fluentd':
-        worker_type          => $worker_type,
-        stackdriver_project  => $stackdriver_project,
-        stackdriver_keyid    => $stackdriver_keyid,
-        stackdriver_key      => $stackdriver_key,
-        stackdriver_clientid => $stackdriver_clientid,
-        syslog_host          => lookup('papertrail.host', { 'default_value' => $syslog_host }),
-        syslog_port          => Integer(lookup('papertrail.port', { 'default_value' => $syslog_port })),
-        mac_log_level        => $mac_log_level,
-        tail_worker_logs     => $tail_worker_logs,
-        worker_stdout        => $worker_stdout,
-        worker_stderr        => $worker_stderr,
+      $host = lookup('papertrail.host', { 'default_value' => $mac_mini_only ? { true => undef, false => $syslog_host } })
+      $port = lookup('papertrail.port', { 'default_value' => $mac_mini_only ? { true => undef, false => $syslog_port } })
+      $is_mini = dig($facts, 'system_profiler', 'model_name') == 'Mac mini'
+
+      if $mac_mini_only and $is_mini and !($host and $port) {
+        warning('Mac mini Papertrail logging needs a host and port from Hiera')
+      } elsif !$mac_mini_only or $is_mini {
+        if $mac_mini_only {
+          # The Intel td-agent package needs Rosetta before installing gems on ARM.
+          include packages::rosetta_2
+          Class['packages::rosetta_2'] -> Class['packages::td_agent']
+        }
+
+        class { 'fluentd':
+          worker_type             => $worker_type,
+          stackdriver_project     => $stackdriver_project,
+          stackdriver_keyid       => $stackdriver_keyid,
+          stackdriver_key         => $stackdriver_key,
+          stackdriver_clientid    => $stackdriver_clientid,
+          syslog_host             => $host,
+          syslog_port             => Integer($port),
+          mac_log_level           => $mac_log_level,
+          tail_worker_logs        => $tail_worker_logs,
+          worker_stdout           => $worker_stdout,
+          worker_stderr           => $worker_stderr,
+          limit_papertrail_buffer => $mac_mini_only,
+        }
       }
     }
     default: {
