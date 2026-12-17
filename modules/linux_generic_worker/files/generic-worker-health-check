@@ -6,6 +6,7 @@
 import argparse
 import datetime
 import email.utils
+import hashlib
 import json
 import os
 import re
@@ -20,6 +21,8 @@ import urllib.request
 # ── constants ─────────────────────────────────────────────────────────────────
 
 PUPPET_METADATA = "/etc/puppet/last_run_metadata.json"
+PUPPET_SETTINGS = "/etc/puppet/ronin_settings"
+OS_RELEASE = "/etc/os-release"
 JSON_SCHEMA_VERSION = 1
 _UNVERSIONED = object()
 PUPPET_DONE_SENTINEL = "/run/puppet/run_done"
@@ -70,8 +73,8 @@ def red(t):
     return _c(t, "31")
 
 
-def purple(t):
-    return _c(t, "35")
+def cyan(t):
+    return _c(t, "36")
 
 
 def bold(t):
@@ -461,6 +464,12 @@ def check_worker_runner_process():
             data["journal_error"] = str(e)
 
     if not pids:
+        active, sub, svc_cmd = _puppet_service_state()
+        data["check_cmds"] = data.get("check_cmds", []) + [svc_cmd]
+        data["puppet_service_active_state"] = active
+        data["puppet_service_sub_state"] = sub
+        if active == "activating" and not puppet_done():
+            return WARN, "worker waiting for Puppet to finish", data
         return FAIL, "worker process not found", data
     process_detail = "direct launch" if worker_name == "generic-worker" else f"running (pid {pids[0]})"
     if "journal_error" in data:
@@ -540,9 +549,46 @@ def _puppet_service_state():
         return "unknown", "unknown", cmd_str
 
 
+def _worker_type_override():
+    """Read a literal override without executing the shell settings file."""
+    try:
+        with open(PUPPET_SETTINGS, "rb") as source:
+            contents = source.read()
+        value = None
+        for line in contents.decode("utf-8").splitlines():
+            if not re.match(r"^\s*(?:export\s+)?WORKER_TYPE_OVERRIDE\s*=", line):
+                continue
+            words = shlex.split(line, comments=True)
+            if words and words[0] == "export":
+                words = words[1:]
+            if len(words) != 1 or not words[0].startswith("WORKER_TYPE_OVERRIDE="):
+                return None
+            value = words[0].split("=", 1)[1]
+            if not re.fullmatch(r"[A-Za-z0-9_-]*", value):
+                return None
+        if not value:
+            return None
+        return value, hashlib.sha256(contents).hexdigest()
+    except (OSError, UnicodeError, ValueError):
+        return None
+
+
+def _os_pretty_name():
+    try:
+        with open(OS_RELEASE, encoding="utf-8") as source:
+            for line in source:
+                if line.startswith("PRETTY_NAME="):
+                    values = shlex.split(line.partition("=")[2], comments=True)
+                    return values[0] if len(values) == 1 and values[0] else None
+    except (OSError, UnicodeError, ValueError):
+        pass
+    return None
+
+
 def check_puppet():
     data = {"metadata_path": PUPPET_METADATA,
             "equiv_cmds": ["journalctl -u run-puppet -b --no-pager"]}
+    data["os_pretty_name"] = _os_pretty_name()
     try:
         with open(PUPPET_ROLE) as f:
             data["configured_role"] = f.read().strip()
@@ -556,6 +602,19 @@ def check_puppet():
                 data["worker_type"] = worker_type
     except (OSError, ValueError, AttributeError):
         pass
+
+    override = _worker_type_override()
+    if override:
+        value, settings_sha = override
+        data["worker_type_override"] = value
+        try:
+            with open(PUPPET_METADATA) as f:
+                applied_sha = json.load(f).get("override_sha")
+        except (OSError, ValueError, AttributeError):
+            applied_sha = None
+        data["worker_type_override_applied"] = bool(
+            applied_sha == settings_sha and data.get("worker_type") == value
+        )
 
     active, sub, svc_cmd = _puppet_service_state()
     data["service_active_state"] = active
@@ -874,21 +933,31 @@ def print_human(results, warnings, verbose=False, debug=False):
     print(f"{bold(color(state))} — {qualifier}")
 
     pdata = (_by_name(results, "puppet") or {}).get("data") or {}
+    print(f"  {'OS':<13}{pdata.get('os_pretty_name') or 'unknown'}")
     role = pdata.get('configured_role') or pdata.get('role') or 'unknown'
     role_suffix = "" if pdata.get("configured_role") else " (last run)"
     print(f"  {'Role':<13}{role}{role_suffix}")
-    print(f"  {'Worker type':<13}{pdata.get('worker_type') or 'unknown'} (configured)")
+    worker_type = pdata.get('worker_type') or 'unknown'
+    override = pdata.get("worker_type_override")
+    if override and pdata.get("worker_type_override_applied"):
+        worker_type_text = cyan(worker_type) + " (override configured)"
+    elif override:
+        worker_type_text = f"{worker_type} (configured); override set, application unverified: {yellow(override)}"
+    else:
+        worker_type_text = f"{worker_type} (configured)"
+    print(f"  {'Worker type':<13}{worker_type_text}")
     branch = pdata.get("git_branch") or "unknown"
     sha = pdata.get("git_sha") or "unknown"
     if branch == "HEAD":
         branch_text = "branch unavailable (HEAD)"
     else:
-        branch_text = purple(branch) if branch not in ("master", "unknown") else branch
+        branch_text = branch
     print(f"  {'Puppet rev':<13}{sha[:8] if sha != 'unknown' else sha} · {branch_text}")
     if verbose or debug:
         print(dim(f"Full SHA: {sha}"))
     if state == "WORKING":
-        print("Task active — wait for completion before rebooting.")
+        print(f"  {'Task':<13}active — wait for completion before rebooting")
+        print()
 
     if ov == FAIL:
         if state == "RECOVERING":
@@ -905,7 +974,7 @@ def print_human(results, warnings, verbose=False, debug=False):
     w = max(len(DISPLAY_NAMES.get(r["name"], r["name"])) for r in results)
     indent = " " * (2 + 1 + 2 + w + 2)  # marker + spacing + name col + spacing
     runner = _by_name(results, "worker_runner_process")
-    ordered = [r for r in results if r["name"] != "worker_runner_process"]
+    ordered = [r for r in results if r["name"] not in ("worker_runner_process", "operator_hold")]
     if runner:
         # Preserve the existing JSON check and show its process and log evidence
         # separately in the human report. Unknown old snapshots stay unchanged.
@@ -924,19 +993,24 @@ def print_human(results, warnings, verbose=False, debug=False):
                 log_status, log_detail = WARN, f"journal query failed: {data['journal_error']}"
             elif "journal_recent" in data:
                 log_status = PASS if data["journal_recent"] else WARN
-                log_detail = "recent journal entries" if data["journal_recent"] else f"no journal entries in the last {GW_LOG_STALE_MINUTES} minutes"
+                log_detail = "recent entries" if data["journal_recent"] else f"no entries in the last {GW_LOG_STALE_MINUTES} minutes"
+                if not data["journal_recent"] and state == "WORKING":
+                    log_status, log_detail = PASS, f"no entries in the last {GW_LOG_STALE_MINUTES} minutes; task running"
             elif "log_age_minutes" in data:
                 age = data["log_age_minutes"]
                 log_status = PASS if age <= GW_LOG_STALE_MINUTES else WARN
                 log_detail = f"logs {age} min old"
             else:
                 log_status, log_detail = WARN, "log freshness unknown"
-            ordered.append({"name": "worker_logs_display", "status": log_status, "detail": log_detail})
+            informational = "journal_recent" in data and not data["journal_recent"] and state == "WORKING" and not data.get("journal_error")
+            ordered.append({"name": "worker_logs_display", "status": log_status, "detail": log_detail,
+                            "data": {"informational": informational, "journal": "journal_recent" in data or bool(data.get("journal_error"))}})
         else:
             ordered.insert(next((i for i, row in enumerate(ordered) if row["name"] == "generic_worker_process"), len(ordered)), runner)
+    ordered.extend(r for r in results if r["name"] == "operator_hold")
     for r in ordered:
         s = r["status"]
-        if (r["name"] == "operator_hold" and s == PASS and r.get("data", {}).get("active") is False) or r.get("data", {}).get("unused") is True:
+        if (r["name"] == "operator_hold" and s == PASS and r.get("data", {}).get("active") is False) or r.get("data", {}).get("unused") is True or r.get("data", {}).get("informational") is True:
             marker = dim("·")
         elif s == PASS:
             marker = green("✓")
@@ -945,6 +1019,8 @@ def print_human(results, warnings, verbose=False, debug=False):
         else:
             marker = red("✗")
         name = {"worker_runner_display": "Worker runner", "worker_logs_display": "Worker logs"}.get(r["name"], DISPLAY_NAMES.get(r["name"], r["name"]))
+        if r["name"] == "worker_logs_display" and r.get("data", {}).get("journal"):
+            name = "Worker journal"
         detail = _format_detail(r, verbose=verbose or debug)
         if (r["name"] == "operator_hold" and s == PASS and r.get("data", {}).get("active") is False) or r.get("data", {}).get("unused") is True:
             detail = dim(detail)

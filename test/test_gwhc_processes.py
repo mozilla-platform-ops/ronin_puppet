@@ -435,6 +435,35 @@ class JournalTests(unittest.TestCase):
         self.assertTrue(state.startswith("unknown"))
         self.assertIn("--since @1700000002.500000", command)
 
+    def test_missing_worker_during_active_puppet_is_provisioning(self):
+        with mock.patch.object(health, "find_procs_by_name", return_value=[]), \
+             mock.patch.object(health, "_puppet_service_state", return_value=("activating", "start", "systemctl show")), \
+             mock.patch.object(health, "puppet_done", return_value=False), \
+             mock.patch.object(health.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")):
+            status, detail, data = health.check_worker_runner_process()
+            gw_status, gw_detail, gw_data = health.check_generic_worker_process()
+        checks = [
+            {"name": "puppet", "status": health.WARN, "detail": "run in progress",
+             "data": {"service_active_state": "activating"}},
+            {"name": "worker_runner_process", "status": status, "detail": detail, "data": data},
+            {"name": "generic_worker_process", "status": gw_status, "detail": gw_detail, "data": gw_data},
+        ]
+        self.assertEqual(status, health.WARN)
+        self.assertEqual(health.summarize(checks)[0], "PROVISIONING")
+        self.assertEqual(health.overall(checks), health.PASS)
+        checks.append({"name": "disk_free", "status": health.FAIL, "detail": "full", "data": {}})
+        self.assertEqual(health.summarize(checks)[0], "DEGRADED")
+        self.assertEqual(health.overall(checks), health.FAIL)
+
+    def test_missing_worker_remains_failure_without_verified_startup(self):
+        for active, done in (("inactive", False), ("failed", False), ("activating", True), ("unknown", False)):
+            with self.subTest(active=active, done=done), \
+                 mock.patch.object(health, "find_procs_by_name", return_value=[]), \
+                 mock.patch.object(health, "_puppet_service_state", return_value=(active, "start", "systemctl show")), \
+                 mock.patch.object(health, "puppet_done", return_value=done), \
+                 mock.patch.object(health.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")):
+                self.assertEqual(health.check_worker_runner_process()[0], health.FAIL)
+
     def test_task_patterns_and_empty_query(self):
         for stdout, expected in (
             ("Starting task feature\nExecuting command", "task running"),
@@ -516,6 +545,58 @@ class JournalTests(unittest.TestCase):
 
 
 class DisplayTests(unittest.TestCase):
+    def test_os_release_parsing_and_missing_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            release = Path(directory) / "os-release"
+            with mock.patch.object(health, "OS_RELEASE", str(release)):
+                self.assertIsNone(health._os_pretty_name())
+                for content, expected in (("PRETTY_NAME=\"Ubuntu 24.04.2 LTS\"\n", "Ubuntu 24.04.2 LTS"),
+                                          ("NAME=Ubuntu\n", None),
+                                          ("PRETTY_NAME=\"unterminated\n", None)):
+                    release.write_text(content)
+                    self.assertEqual(health._os_pretty_name(), expected)
+
+    def test_os_display_and_json_evidence(self):
+        results = self.results()
+        results[0]["data"]["os_pretty_name"] = "Ubuntu 24.04.2 LTS"
+        output = io.StringIO()
+        with mock.patch.object(health, "_use_color", False), contextlib.redirect_stdout(output):
+            health.print_human(results, [])
+        self.assertIn("  OS           Ubuntu 24.04.2 LTS", output.getvalue())
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            health.print_json(results, [])
+        self.assertEqual(json.loads(output.getvalue())["checks"][0]["data"]["os_pretty_name"], "Ubuntu 24.04.2 LTS")
+
+    def test_worker_type_override_color_and_pending_status(self):
+        for applied in (True, False):
+            results = self.results()
+            results[0]["data"].update(worker_type_override="test-worker-try", worker_type_override_applied=applied)
+            if applied:
+                results[0]["data"]["worker_type"] = "test-worker-try"
+            for color in (True, False):
+                with self.subTest(applied=applied, color=color):
+                    output = io.StringIO()
+                    with mock.patch.object(health, "_use_color", color), contextlib.redirect_stdout(output):
+                        health.print_human(results, [])
+                    text = output.getvalue()
+                    self.assertIn("(override configured)" if applied else "override set, application unverified", text)
+                    code = "36" if applied else "33"
+                    self.assertEqual(f"\033[{code}mtest-worker-try\033[0m" in text, color)
+
+    def test_worker_type_override_reads_only_literal_assignments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory) / "ronin_settings"
+            with mock.patch.object(health, "PUPPET_SETTINGS", str(settings)):
+                for content, expected in (("PUPPET_BRANCH=master\n", None),
+                                          ("# WORKER_TYPE_OVERRIDE=foo\n", None),
+                                          ("export WORKER_TYPE_OVERRIDE='test-worker'\n", "test-worker"),
+                                          ("WORKER_TYPE_OVERRIDE=$(touch /tmp/nope)\n", None)):
+                    with self.subTest(content=content):
+                        settings.write_text(content)
+                        result = health._worker_type_override()
+                        self.assertEqual(result[0] if result else None, expected)
+
     def test_launch_mode_comes_from_configured_wrapper(self):
         for command, expected in (("/usr/local/bin/start-worker \"$@\"", "runner"),
                                   ("/usr/local/bin/generic-worker run --config x", "direct"),
@@ -539,8 +620,8 @@ class DisplayTests(unittest.TestCase):
             text = output.getvalue()
             self.assertIn(expected, text)
             self.assertLess(text.index("Worker runner"), text.index("Generic worker"))
-            self.assertLess(text.index("Generic worker"), text.index("Worker logs"))
-            self.assertIn("Worker logs     recent journal entries", text)
+            self.assertLess(text.index("Generic worker"), text.index("Worker journal"))
+            self.assertIn("Worker journal  recent entries", text)
             json_output = io.StringIO()
             with contextlib.redirect_stdout(json_output):
                 health.print_json([row, worker], [])
@@ -606,9 +687,10 @@ class DisplayTests(unittest.TestCase):
             self.assertNotIn("old-role", text)
             self.assertNotIn("abcdef0123456789", text)
             self.assertNotIn("\n\n", text)
-            self.assertEqual(len(text.splitlines()), 6)
+            self.assertEqual(len(text.splitlines()), 7)
             if color:
-                self.assertIn("\033[35mtest-branch\033[0m", text)
+                self.assertIn("Puppet rev   abcdef01 · test-branch", text)
+                self.assertNotIn("\033[35m", text)
                 self.assertIn("\033[32m✓", text)
             else:
                 self.assertNotIn("\033", text)
@@ -622,7 +704,7 @@ class DisplayTests(unittest.TestCase):
         with mock.patch.object(health, "_use_color", True), contextlib.redirect_stdout(output):
             health.print_human(results, [])
         self.assertNotIn("\033[35m", output.getvalue())
-        self.assertIn("Task active — wait for completion before rebooting.", output.getvalue())
+        self.assertIn("  Task         active — wait for completion before rebooting\n\n", output.getvalue())
         json_output = io.StringIO()
         with contextlib.redirect_stdout(json_output):
             health.print_json(results, [])
@@ -630,6 +712,40 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(report["state"], "WORKING")
         self.assertEqual(report["warnings"], [])
         self.assertEqual(report["checks"][1]["name"], "generic_worker_process")
+
+    def test_hold_display_is_last_but_active_hold_remains_headline(self):
+        for active, status, expected in ((False, health.PASS, "IDLE"), (True, health.WARN, "HELD")):
+            results = self.results()
+            hold = {"name": "operator_hold", "status": status, "detail": "operator hold active" if active else "operator hold inactive",
+                    "data": {"active": active}}
+            results.insert(0, hold)
+            output = io.StringIO()
+            with self.subTest(active=active), mock.patch.object(health, "_use_color", False), contextlib.redirect_stdout(output):
+                health.print_human(results, [])
+            self.assertTrue(output.getvalue().startswith(expected + " "))
+            self.assertGreater(output.getvalue().index("Operator hold"), output.getvalue().index("Generic worker"))
+            self.assertEqual(results[0], hold)
+
+    def test_worker_journal_silence_during_task_is_informational(self):
+        results = self.results()
+        results[1]["data"]["task_state"] = "task running"
+        runner = {"name": "worker_runner_process", "status": health.WARN, "detail": "no recent journal",
+                  "data": {"launch_mode": "direct", "worker_pids": [1234], "journal_recent": False}}
+        results.append(runner)
+        output = io.StringIO()
+        with mock.patch.object(health, "_use_color", False), contextlib.redirect_stdout(output):
+            health.print_human(results, [])
+        self.assertIn("·  Worker journal  no entries in the last 15 minutes; task running", output.getvalue())
+        json_output = io.StringIO()
+        with contextlib.redirect_stdout(json_output):
+            health.print_json(results, [])
+        self.assertEqual(json.loads(json_output.getvalue())["checks"][-1], runner)
+
+        runner["data"]["journal_error"] = "exit 1"
+        output = io.StringIO()
+        with mock.patch.object(health, "_use_color", False), contextlib.redirect_stdout(output):
+            health.print_human(results, [])
+        self.assertIn("⚠  Worker journal  journal query failed: exit 1", output.getvalue())
 
     def test_context_reads_worker_type_without_reporting_secrets(self):
         with tempfile.TemporaryDirectory() as directory:
