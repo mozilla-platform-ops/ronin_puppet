@@ -7,6 +7,8 @@ driver:
 provisioner:
   name: shell
   script: .kitchen/provision_windows.ps1
+  uploads:
+    .kitchen/ronin_puppet.zip: 'C:\ronin_puppet.zip'
 
 verifier:
   name: pester

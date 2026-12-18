@@ -37,11 +37,13 @@ Run the Windows suite with the role and pool ID from the Windows CI matrix:
 export KITCHEN_YAML=.kitchen_configs/kitchen.windows.yml
 export PUPPET_ROLE=win116425h2azure
 export WORKER_POOL_ID=win11-64-25h2
+export RONIN_REF=$(git rev-parse HEAD)
+git archive --format=zip --output=.kitchen/ronin_puppet.zip "$RONIN_REF"
 bundle exec kitchen test windows-win11-64-25h2
 ```
 
-The existing Azure credentials, `KITCHEN_ADMIN_PASSWORD`, and `RONIN_REF` are
-also required. The Windows GitHub Actions workflow sets these values.
+Azure credentials and `KITCHEN_ADMIN_PASSWORD` are also required. Kitchen uploads
+the archive to the VM. Rebuild it after each commit; it excludes uncommitted changes.
 
 Tests read expected settings with `puppet lookup` through `Get-HieraValue`.
 The command uses `C:/ronin_puppet/hiera.yaml`, from the `RONIN_REF` checkout used

@@ -86,6 +86,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Azure login
         uses: azure/login@v3.0.1
@@ -126,6 +128,7 @@ jobs:
           WORKER_POOL_ID: ${{ matrix.worker_pool_id }}
           RONIN_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
+          git archive --format=zip --output=.kitchen/ronin_puppet.zip "$RONIN_REF"
           kitchen=(bundle exec kitchen)
           if [[ "$PUPPET_ROLE" == win20256424h2azure ]]; then
             kitchen=(bundle exec ruby -r./test/support/winrm_fs_server2025 -S kitchen)
@@ -139,7 +142,8 @@ jobs:
             # gallery downloads and WinRM auth before guest startup completes.
             # Test Kitchen 3.9.1 masks remote-hook auth failures with a NameError.
             grep -Eqi \
-              'execution expired|WinRM::WinRMHTTPTransportError|WinRM::WinRMAuthorizationError|Errno::(ECONNREFUSED|ECONNRESET|ETIMEDOUT)|OperationPreempted|\bevicted\b|AllocationFailed|OverconstrainedAllocationRequest|SkuNotAvailable|InternalServerError|Error trying to download nupkg|Azure returned HTTP 429|TooManyRequests' \
+              -e 'Failed to complete #create action: .*"code" => "VMOperationFailedOnHost".*An internal execution error occurred[.] Please retry later[.]' \
+              -e 'execution expired|WinRM::WinRMHTTPTransportError|WinRM::WinRMAuthorizationError|Errno::(ECONNREFUSED|ECONNRESET|ETIMEDOUT)|OperationPreempted|\bevicted\b|AllocationFailed|OverconstrainedAllocationRequest|SkuNotAvailable|InternalServerError|Error trying to download nupkg|Azure returned HTTP 429|TooManyRequests' \
               "$log_file"
           }
           is_azure_throttled() {
