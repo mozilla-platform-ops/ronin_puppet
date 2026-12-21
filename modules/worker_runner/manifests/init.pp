@@ -160,11 +160,15 @@ class worker_runner (
                 $group        = 'wheel'
                 $launch_plist = '/Library/LaunchDaemons/org.mozilla.worker-runner.plist'
                 $stale_launch_plist = "/Users/${task_user}/Library/LaunchAgents/org.mozilla.worker-runner.plist"
+                # The multiuser engine refuses to start unless every directory
+                # above its signing key is root-owned and not group/other writable.
+                $data_dir_mode = '0755'
             } else {
                 $owner        = $task_user
                 $group        = 'staff'
                 $launch_plist = "/Users/${task_user}/Library/LaunchAgents/org.mozilla.worker-runner.plist"
                 $stale_launch_plist = '/Library/LaunchDaemons/org.mozilla.worker-runner.plist'
+                $data_dir_mode = undef
             }
 
             # Determine architecture
@@ -289,9 +293,19 @@ class worker_runner (
                 }
             }
 
-            # Create worker data dir
+            # Create worker data dir. For multiuser, it and /opt hold the
+            # signing key path, so pin them to root-owned 0755.
+            if $generic_worker_engine =~ /^multiuser/ {
+                file { '/opt':
+                    ensure => 'directory',
+                    mode   => '0755',
+                    owner  => 'root',
+                    group  => 'wheel',
+                }
+            }
             file { $data_dir:
                 ensure => 'directory',
+                mode   => $data_dir_mode,
                 owner  => $owner,
                 group  => $group,
             }
@@ -328,6 +342,20 @@ class worker_runner (
                 owner     => $owner,
                 group     => $group,
                 require   => Exec['create ed25519 signing key'],
+            }
+
+            # The multiuser engine refuses to start if an ACL allow entry on the
+            # key or a directory above it grants access. Puppet's file resource
+            # doesn't manage macOS ACLs; fail here rather than strip an ACL that
+            # something else added on purpose.
+            if $generic_worker_engine =~ /^multiuser/ {
+                $acl_paths = "/ /opt ${data_dir} ${ed25519_signing_key}"
+                exec { 'check no ACLs on signing key path':
+                    provider => 'shell',
+                    command  => "echo 'ACL allow entry on the signing key path; see ls -lde ${acl_paths}' >&2; exit 1",
+                    unless   => "! /bin/ls -lde ${acl_paths} | /usr/bin/grep -Eq '^ *[0-9]+: .* allow '",
+                    require  => [File['/opt', $data_dir, $ed25519_signing_key]],
+                }
             }
 
             # TODO: Don't assume worker config variables.  Do better at validating and inject them as needed into the worker config
