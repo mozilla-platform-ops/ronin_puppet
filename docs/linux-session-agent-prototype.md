@@ -44,6 +44,15 @@ a task. Verify the task result and post-task reboot and worker recovery. A
 session-agent SIGKILL test produced a failed task and automatic reboot recovery
 on a worker configured for one task per boot; surviving task processes before
 reboot and recovery without that reboot remain unverified. Resource accounting
-also remains unvalidated. Do not count a task as
-revision-specific evidence unless the applied revision and component versions
-match at task start.
+also remains unvalidated. Do not count a task as revision-specific evidence
+unless the applied revision and component versions match at task start.
+
+In cancellation tests, both this prototype and a stock v115 worker continued
+until the next claim renewal, approximately 17 minutes after cancellation.
+Treat improving that delay as separate upstream work. The prototype agent is
+designed to kill the task process group and the test confirmed the parent was
+killed, but independent observation of child cleanup before reboot failed.
+Follow up on child cleanup without blocking this prototype on another test.
+The canary reboots after each task, limiting the lifetime of survivors only if
+the reboot succeeds; this is not evidence for workers that run multiple tasks
+per boot.
