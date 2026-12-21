@@ -8,7 +8,7 @@ Describe 'Scheduled tasks' -Tag IntegrationTests {
                 @{ Name = 'at_task_user_logon'; Script = 'at_task_user_logon.ps1' }
                 @{ Name = 'maintain_system'; Script = 'maintainsystem.ps1' }
             )
-            if ($Tester) { $tasks += @{ Name = 'kill_remote_clipboard'; Script = 'kill_local_clipboard.ps1' } }
+            if ($Tester -and $Azure) { $tasks += @{ Name = 'kill_remote_clipboard'; Script = 'kill_local_clipboard.ps1' } }
         }
 
         It 'runs <Name> as SYSTEM' -ForEach $tasks {
@@ -28,6 +28,32 @@ Describe 'Scheduled tasks' -Tag IntegrationTests {
                 $action.Execute | Should-MatchString 'powershell\.exe$'
                 $action.Arguments | Should-MatchString ([regex]::Escape("$Ronin\$Script"))
             }
+        }
+    }
+
+    Context 'AppXSvc hardening task' -Skip:(-not $DeployedHardware) {
+        BeforeAll {
+            $task = Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\Hardening\' -and $_.TaskName -eq 'Hard-Disable-AppXSvc' }
+        }
+
+        It 'applies the AppXSvc hardening task policy' {
+            if ($ReferenceWorker) {
+                $task | Should-BeNull -Because 'AppXSvc registers codecs for reference task users'
+            } else {
+                $task.Settings.Enabled | Should-BeTrue
+            }
+        }
+
+        It 'has an enabled boot trigger' -Skip:$ReferenceWorker {
+            $trigger = $task.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' -and $_.Enabled } |
+                Select-Object -First 1
+            $trigger | Should-NotBeNull
+        }
+
+        It 'uses a staged AppXSvc hardening script' -Skip:$ReferenceWorker {
+            $script = Join-Path $env:ProgramData 'AppXLock\Disable-AppXSvc.ps1'
+            ($task.Actions | Select-Object -First 1).Arguments | Should-MatchString ([regex]::Escape($script))
+            Test-Path -LiteralPath $script -PathType Leaf | Should-BeTrue
         }
     }
 }
