@@ -7,6 +7,9 @@ After=network-online.target display-manager.service
 Type=simple
 User=root
 WorkingDirectory=<%= @worker_state_dir %>
+<% if @session_agent_enabled -%>
+Environment=GW_SESSION_AGENT=1
+<% end -%>
 ExecStart=/usr/local/bin/run-generic-worker-root.sh
 Restart=no
 KillMode=mixed

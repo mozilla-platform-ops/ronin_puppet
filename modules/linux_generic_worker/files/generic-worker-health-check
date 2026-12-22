@@ -8,6 +8,7 @@ import datetime
 import email.utils
 import json
 import os
+import pwd
 import re
 import shlex
 import socket
@@ -111,6 +112,36 @@ def find_procs_by_name(name):
     except OSError:
         pass
     return pids
+
+
+def _session_process_pids(command, expected_uid):
+    """Find prototype processes by subcommand and real UID, not truncated comm."""
+    pids = []
+    for pid in find_procs_by_name("generic-worker-session-test"):
+        try:
+            with open(f"{PROC_ROOT}/{pid}/cmdline", "rb") as source:
+                args = source.read().split(b"\0")
+            with open(f"{PROC_ROOT}/{pid}/status") as source:
+                uid_line = next(line for line in source if line.startswith("Uid:"))
+            if (os.path.basename(os.fsdecode(args[0])) == "generic-worker-session-test"
+                    and len(args) > 1 and args[1] == command.encode()
+                    and int(uid_line.split()[1]) == expected_uid):
+                pids.append(pid)
+        except (OSError, StopIteration, IndexError, ValueError):
+            continue
+    return pids
+
+
+def _session_worker_pids():
+    return _session_process_pids("run", 0)
+
+
+def _generic_worker_pids():
+    return sorted(set(find_procs_by_name("generic-worker") + _session_worker_pids()))
+
+
+def _session_agent_pids(expected_uid):
+    return _session_process_pids("launch-agent", expected_uid)
 
 
 def _worker_process_info(pid):
@@ -249,8 +280,12 @@ def check_tc_versions():
     details = []
     commands = []
     status = PASS
+    session_pids = _session_worker_pids()
     for component in ("generic-worker", "taskcluster-proxy", "livelog", "start-worker"):
         path = f"/usr/local/bin/{component}"
+        # Query the running executable, not the unrelated packaged release.
+        if component == "generic-worker" and len(session_pids) == 1:
+            path = f"{PROC_ROOT}/{session_pids[0]}/exe"
         if not os.path.exists(path):
             versions[component] = None
             if component != "start-worker":
@@ -278,7 +313,8 @@ def check_tc_versions():
 
 
 def check_generic_worker_process():
-    pids = find_procs_by_name("generic-worker")
+    session_pids = _session_worker_pids()
+    pids = sorted(set(find_procs_by_name("generic-worker") + session_pids))
     processes = []
     unverified = []
     for pid in pids:
@@ -305,6 +341,18 @@ def check_generic_worker_process():
     if len(pids) > 1:
         return FAIL, f"{len(pids)} processes found (expected 1): pids {pids}", data
 
+    if pids[0] in session_pids:
+        try:
+            with open(os.path.join(STATIC_WORKER_STATE, "next-task-user.json")) as source:
+                username = json.load(source)["name"]
+            task_uid = pwd.getpwnam(username).pw_uid
+        except (OSError, ValueError, KeyError, TypeError):
+            return WARN, "session agent user could not be determined", data
+        agents = _session_agent_pids(task_uid)
+        data["session_agent_pids"] = agents
+        if not agents:
+            return FAIL, f"session agent for {username} not running", data
+
     task_state, task_cmd = _gw_task_state(pids[0])
     data["task_state"] = task_state
     data["check_cmds"] = [task_cmd]
@@ -315,7 +363,7 @@ def check_generic_worker_process():
         data["child_procs"] = nchildren
         load1, load5, load15 = os.getloadavg()
         data["load_avg"] = {"1m": round(load1, 2), "5m": round(load5, 2), "15m": round(load15, 2)}
-        return PASS, f"running (pid {pids[0]}) — task in progress ({nchildren} child procs, load {load1:.2f})", data
+        return PASS, f"running (pid {pids[0]}) — task in progress ({nchildren} worker child procs, load {load1:.2f})", data
     status = WARN if task_state.startswith("unknown") else PASS
     return status, f"running (pid {pids[0]}) — {task_state}", data
 
@@ -423,7 +471,7 @@ def _worker_launch_mode():
     except OSError:
         return 'unknown'
     for line in lines:
-        if re.match(r'^\s*/usr/local/bin/generic-worker\s+run\b', line):
+        if re.match(r'''^\s*['"]?/usr/local/bin/generic-worker(?:-session-test)?['"]?\s+run\b''', line):
             return 'direct'
         if re.match(r'^\s*/usr/local/bin/start-worker(?:\s|$)', line):
             return 'runner'
@@ -437,7 +485,7 @@ def check_worker_runner_process():
     pids = find_procs_by_name("start-worker")
     worker_name = "start-worker"
     if not pids and mode != 'runner':
-        pids = find_procs_by_name("generic-worker")
+        pids = _generic_worker_pids()
         worker_name = "generic-worker"
     data = {"worker_process": worker_name, "worker_pids": pids, "log_dir": GW_LOG_DIR,
             "launch_mode": mode}

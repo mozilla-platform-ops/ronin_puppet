@@ -76,6 +76,7 @@ class roles_profiles::profiles::gecko_t_linux_2404_talos_generic_worker {
           'arm64' => '96e3d8bfd02300253614844c4a810b8d158779a659089716d97cd25597b0268b',
         },
         generic_worker_engine     => 'multiuser-static',
+        session_agent_enabled     => true,
         taskcluster_proxy_version => 'v115.0.1',
         taskcluster_proxy_sha256  => {
           'amd64' => 'c1b7ff32e04825072482ff6b6a0f1fb766f98ec21da000054b5ab63fbcb53c85',

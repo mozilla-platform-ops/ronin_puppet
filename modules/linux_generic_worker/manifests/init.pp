@@ -25,6 +25,7 @@ class linux_generic_worker (
   # Static mode selects the upstream multiuser asset and runs its controller
   # as root while the existing desktop account runs tasks.
   Enum['simple', 'multiuser-static'] $generic_worker_engine = 'simple',
+  Boolean $session_agent_enabled = false,
   String $taskcluster_host = 'taskcluster',
   String $desktop_start_command = '/usr/local/bin/run-start-worker-wrapper.sh',
   Boolean $desktop_start_in_terminal = true,
@@ -37,11 +38,28 @@ class linux_generic_worker (
 
   $start_worker_115_or_newer = versioncmp(regsubst($start_worker_version, '^v', ''), '115.0.0') >= 0
   $generic_worker_115_or_newer = versioncmp(regsubst($generic_worker_version, '^v', ''), '115.0.0') >= 0
+  if $session_agent_enabled and ($generic_worker_engine != 'multiuser-static' or !$generic_worker_115_or_newer) {
+    fail('session agent requires multiuser-static and generic-worker v115 or newer')
+  }
+  $generic_worker_run_binary = $session_agent_enabled ? {
+    true    => '/usr/local/bin/generic-worker-session-test',
+    default => '/usr/local/bin/generic-worker',
+  }
 
   # v115.0.1 verifies that its credential-bearing config is private to the
   # runner UID. Keep older shared-module consumers on their existing settings.
   # https://github.com/taskcluster/taskcluster/blob/v115.0.1/tools/worker-runner/perms/perms_posix.go
   if $generic_worker_engine == 'multiuser-static' {
+    $session_agent_ensure = $session_agent_enabled ? { true => file, default => absent }
+    $session_agent_content = $session_agent_enabled ? { true => template('linux_generic_worker/session-agent.desktop.erb'), default => undef }
+    file { "${user_homedir}/.config/autostart/generic-worker-session-agent.desktop":
+      ensure  => $session_agent_ensure,
+      content => $session_agent_content,
+      owner   => $user,
+      group   => $user,
+      mode    => '0644',
+      require => File["${user_homedir}/.config/autostart"],
+    }
     $runner_config_owner = 'root'
     $runner_config_group = 'root'
     $runner_config_mode = '0600'
@@ -114,6 +132,15 @@ class linux_generic_worker (
   if $generic_worker_engine == 'multiuser-static' {
     # This directory holds root-owned worker state. Task files, caches, and
     # downloads stay under the static task user's home directory.
+    # The prototype probes the session agent from this directory before
+    # Generic Worker creates its per-user task directory.
+    file { "${task_dir}/${user}":
+      ensure  => directory,
+      owner   => $user,
+      group   => $user,
+      mode    => '0700',
+      require => File[$task_dir],
+    }
     file { $worker_state_dir:
       ensure => directory,
       owner  => root,
@@ -343,11 +370,16 @@ class linux_generic_worker (
         File[$worker_launch_config],
         File[$ed25519_signing_key],
         File["${worker_state_dir}/next-task-user.json"],
+        File["${task_dir}/${user}"],
         File['/usr/local/bin/run-generic-worker-root.sh'],
         File["${user_homedir}/.config/autostart/gnome-terminal.desktop"],
+        File["${user_homedir}/.config/autostart/generic-worker-session-agent.desktop"],
       ],
     }
   } else {
+    file { "${user_homedir}/.config/autostart/generic-worker-session-agent.desktop":
+      ensure => absent,
+    }
     # Explicitly undo static-mode startup state before restoring the legacy
     # per-user GNOME launcher. /var/lib/generic-worker is intentionally kept:
     # its signing key is the static worker identity and deleting it on a mode
