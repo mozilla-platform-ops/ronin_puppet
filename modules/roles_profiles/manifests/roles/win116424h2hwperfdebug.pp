@@ -11,6 +11,7 @@ class roles_profiles::roles::win116424h2hwperfdebug {
   include roles_profiles::profiles::error_reporting
   include roles_profiles::profiles::suppress_dialog_boxes
   include roles_profiles::profiles::files_system_managment
+  include roles_profiles::profiles::perf_debug_dev_drive
   include roles_profiles::profiles::firewall
   include roles_profiles::profiles::hardware_observability
   include roles_profiles::profiles::network

@@ -1300,6 +1300,14 @@ try {
 # starting worker-runner. Hardware-only (this maintainsystem script is datacenter).
 # $model is identified above from Win32_ComputerSystem.Model.
 Invoke-FleetbenchCheck -Model $model
+if ($ronin.worker_pool_id -eq 'win11-64-24h2-hw-perf-debug') {
+    $devDriveScript = Join-Path $PSScriptRoot 'configure_perf_debug_dev_drive.ps1'
+    try {
+        & $devDriveScript | ForEach-Object { Write-Log -message "Perf debug Dev Drive: $_" -severity 'INFO' }
+    } catch {
+        Write-Log -message "Perf debug Dev Drive unavailable: $_" -severity 'WARN'
+    }
+}
 StartWorkerRunner
 if ($firstLaunch) {
     Remove-ItemProperty -LiteralPath $roninKey -Name first_worker_boot -ErrorAction SilentlyContinue
