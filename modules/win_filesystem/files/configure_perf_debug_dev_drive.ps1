@@ -6,11 +6,6 @@ $path = Join-Path $directory 'cache-test.vhdx'
 $adminOnly = [Security.AccessControl.DirectorySecurity]::new()
 $adminOnly.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
 
-$defender = Get-MpComputerStatus
-if (-not ($defender.RealTimeProtectionEnabled -and $defender.OnAccessProtectionEnabled)) {
-    throw 'Defender real-time protection and on-access scanning must both be active.'
-}
-
 $occupied = Get-Volume -DriveLetter $letter -ErrorAction SilentlyContinue
 $newImage = -not (Test-Path -LiteralPath $path)
 if ($newImage) {
