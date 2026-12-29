@@ -67,6 +67,34 @@ if (-not $workDisk -or $workDisk.IsBoot -or $workDisk.IsSystem) {
     throw 'Task storage on D: must be on a data disk.'
 }
 
+# Set an owner and permissions, but only if they differ: Windows also updates
+# everything below the directory, which is slow once caches exist.
+function Set-DirectorySddl($Path, $Sddl) {
+    $sections = [Security.AccessControl.AccessControlSections]'Owner, Access'
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
+    $acl.SetSecurityDescriptorSddlForm($Sddl, $sections)
+    $wanted = $acl.GetSecurityDescriptorSddlForm($sections)
+    $current = { (Get-Acl -LiteralPath $Path).GetSecurityDescriptorSddlForm($sections) -replace 'D:PAI', 'D:P' }
+    if ((& $current) -ne $wanted) {
+        Set-Acl -LiteralPath $Path -AclObject $acl
+        if ((& $current) -ne $wanted) { throw "Could not set the permissions of $Path." }
+    }
+}
+
+# generic-worker refuses to start if anyone other than SYSTEM and
+# Administrators can change these directories, or replace them through the
+# volume root, or read its caches and downloads.
+# The root gets the permissions Windows gives C:\. Users can still create
+# directories in it, and read and write what they inherit from it.
+Set-DirectorySddl "$workDrive\" 'O:BAD:P(A;;LC;;;AU)(A;OICIIO;SDGXGWGR;;;AU)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)'
+$private = 'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)'
+$permissions = @{
+    # Users can list tasks, as they can C:\Users.
+    tasks     = "$private(A;;0x1200a9;;;BU)"
+    caches    = $private
+    downloads = $private
+}
+
 foreach ($name in @('tasks', 'caches', 'downloads')) {
     $path = "$workDrive\$name"
     $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
@@ -74,6 +102,7 @@ foreach ($name in @('tasks', 'caches', 'downloads')) {
         throw "Task storage must be a real directory: $path."
     }
     New-Item -ItemType Directory -Path $path -Force | Out-Null
+    Set-DirectorySddl $path $permissions[$name]
 }
 
 Write-Output "Task storage is ready on $workDrive."
