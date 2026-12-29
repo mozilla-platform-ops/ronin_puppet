@@ -24,6 +24,14 @@ try {
         if ($runner -notmatch [regex]::Escape("${name}Dir: '$path'")) {
             throw "worker-runner does not use $path."
         }
+        $acl = Get-Acl -LiteralPath $path
+        $others = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+            Where-Object { $_.IdentityReference.Value -notin @('S-1-5-18', 'S-1-5-32-544') })
+        if (-not $acl.AreAccessRulesProtected) { throw "$path inherits permissions." }
+        if ($name -ne 'tasks' -and $others.Count) { throw "Others can access $path." }
+        if ($others | Where-Object { $_.FileSystemRights -ne 'ReadAndExecute, Synchronize' -or $_.InheritanceFlags -ne 'None' }) {
+            throw "Others can change $path, or access what is created in it."
+        }
     }
     $volume = Get-Volume -FileSystemLabel 'Task Work Volume' -ErrorAction SilentlyContinue
     if ($volume -and [Environment]::OSVersion.Version.Build -ge 26100) {
