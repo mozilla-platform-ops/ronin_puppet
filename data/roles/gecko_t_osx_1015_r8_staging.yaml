@@ -12,7 +12,7 @@ worker_metadata:
 # Go 1.25+ binaries don't run on macOS 10.15, so this pool uses the
 # <binary>-darwin-amd64-catalina builds that taskcluster publishes from v119
 # (taskcluster/taskcluster#9669).
-taskcluster_version: '119.0.0'
+taskcluster_version: '121.0.0'
 taskcluster_asset_suffix: '-catalina'
 generic_worker_engine: multiuser-static
 # Under multiuser-static, task processes are started by
